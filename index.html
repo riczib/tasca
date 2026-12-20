@@ -205,7 +205,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};
@@ -834,7 +834,7 @@ function accountForm(a) {
       if (isEdit) {
         Object.assign(a, o);
         const nb = parseNum(f.balance.value), cur = accountBalance(a);
-        if (!isNaN(nb) && Math.abs(nb - cur) >= .005) { const d = round2(nb - cur); S.records.push({id:uid(), type:d > 0 ? 'income' : 'expense', amount:Math.abs(d), accountId:a.id, categoryId:sysCat('other').id, date:nowLocal(), payee:'', note:'Correzione saldo', labels:[], paymentType:'other', status:'reconciled'}); sortRecs(); }
+        if (!isNaN(nb) && Math.abs(nb - bal) >= .005 && Math.abs(nb - cur) >= .005) { const d = round2(nb - cur); S.records.push({id:uid(), type:d > 0 ? 'income' : 'expense', amount:Math.abs(d), accountId:a.id, categoryId:sysCat('other').id, date:nowLocal(), payee:'', note:'Correzione saldo', labels:[], paymentType:'other', status:'reconciled'}); sortRecs(); }
       } else S.accounts.push({id:uid(), ...o});
       commit(isEdit ? 'Conto aggiornato' : 'Conto creato');
     },

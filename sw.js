@@ -1,6 +1,6 @@
 // Service worker: tiene l'app in cache per funzionare completamente offline.
 // Quando aggiorni i file, cambia il numero di versione qui sotto.
-const CACHE = 'tasca-v1.3.2';
+const CACHE = 'tasca-v1.3.4';
 // File indispensabili: se ne manca uno, l'aggiornamento non parte.
 const CORE = ['./', './index.html', './manifest.webmanifest'];
 // File utili ma non bloccanti: se mancano, l'app si aggiorna lo stesso.

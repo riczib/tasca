@@ -47,3 +47,5 @@ L'app si aggiorna alla seconda apertura con connessione. I dati non vengono tocc
 - 1.3 · Nuovo design (blu notte e vetro, font Titillium Web incluso (file titillium-*.woff2, licenza SIL OFL in titillium-OFL.txt)), navigazione in alto, "Puoi ancora spendere" con budget mensile, obiettivo di crescita del patrimonio, soglie di liquidità (Altro → Obiettivi e soglie)
 - 1.3.1 · Cinque temi da scegliere in Altro → Impostazioni → Tema: Notte, Peonia, Bordeaux, Grafite, Carta
 - 1.3.2 · Corretto: l'aggiornamento si bloccava se mancava un file del font. Font spostati nella cartella principale, così si caricano anche dal telefono
+- 1.3.3 · Occhio per nascondere gli importi, barra di stato del colore del tema, patrimonio netto in cima alla Home senza schede finte dietro
+- 1.3.4 · Schermata del PIN con il colore del tema, pallini uguali alla lunghezza del PIN e sblocco automatico all'ultima cifra

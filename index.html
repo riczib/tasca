@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Tasca">
 <meta name="theme-color" content="#0a0d1a">
+<script>try{var tc={notte:'#0a0d1a',peonia:'#1a0d14',bordeaux:'#170a0e',grafite:'#0b0b0c',carta:'#eef0f4'},tk=localStorage.getItem('tasca-theme');if(tc[tk]){document.documentElement.setAttribute('data-theme',tk);document.querySelector('meta[name=theme-color]').setAttribute('content',tc[tk]);}}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -57,18 +58,18 @@ main{padding:2px 14px calc(110px + var(--safe-b));max-width:720px;margin:0 auto}
 .row-sb{display:flex;justify-content:space-between;align-items:center;gap:8px}
 /* Home: quanto puoi ancora spendere */
 .sts{margin:6px 4px 18px}
-.sts-big{font-size:76px;font-weight:700;letter-spacing:-.03em;line-height:1;margin-top:4px;font-variant-numeric:tabular-nums}
-.sts-big small{font-size:32px;color:var(--muted);font-weight:700}
+.sts-big{font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1;margin-top:4px;font-variant-numeric:tabular-nums}
+.sts-big small{font-size:26px;color:var(--muted);font-weight:700}
 .sts-bar{margin-top:12px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}
 .sts-bar .s1{background:var(--text)}.sts-bar .s2{background:var(--plan)}
 .sts-leg{margin-top:6px;display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
 /* Patrimonio a carte impilate */
-.nw-stack{position:relative;display:block;width:100%;height:136px;margin:0 0 14px;text-align:left;color:var(--nw-text)}
+.nw-stack{position:relative;display:block;width:100%;margin:4px 0 18px;text-align:left;color:var(--nw-text)}
 .nw-stack .l1,.nw-stack .l2{position:absolute;border-radius:22px;border:1px solid var(--line2)}
 .nw-stack .l1{left:22px;right:22px;top:0;height:90px;background:var(--nw-l1)}
 .nw-stack .l2{left:11px;right:11px;top:14px;height:100px;background:var(--nw-l2)}
-.nw-stack .top{position:absolute;left:0;right:0;top:28px;height:108px;padding:14px 18px;border-radius:24px;background:var(--nw-top);border:1px solid var(--nw-line);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:var(--nw-shadow);display:flex;flex-direction:column;justify-content:space-between}
-.nw-val{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.nw-stack .top{position:relative;min-height:132px;gap:14px;padding:16px 18px;border-radius:24px;background:var(--nw-top);border:1px solid var(--nw-line);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:var(--nw-shadow);display:flex;flex-direction:column;justify-content:space-between}
+.nw-val{font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1}
 .liq-ok{color:var(--muted)}.liq-warn{color:var(--warn);font-weight:700}.liq-crit{color:var(--crit);font-weight:700}
 .alert{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;margin:0 0 14px;padding:12px 14px;border-radius:18px;border:1px solid}
 .alert.crit{background:var(--crit-soft);border-color:var(--crit)}.alert.warn{background:var(--warn-soft);border-color:var(--warn)}
@@ -253,7 +254,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.4';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};
@@ -296,8 +297,10 @@ function parseNum(s) {
 const round2 = n => Math.round(n * 100) / 100;
 const numIn = n => (n === '' || n == null || isNaN(n)) ? '' : String(round2(n)).replace('.', ',');
 const fmtCache = {};
+let HIDE = false; try { HIDE = localStorage.getItem('tasca-hide') === '1'; } catch (e) {}
 function money(v, cur, sign) {
   cur = cur || S.settings.base;
+  if (HIDE) return '•••• ' + (cur === S.settings.base ? curSym() : cur);
   const k = cur + (sign ? 's' : '');
   if (!fmtCache[k]) { try { fmtCache[k] = new Intl.NumberFormat('it-IT', {style:'currency', currency:cur, signDisplay: sign ? 'exceptZero' : 'auto'}); } catch (e) { fmtCache[k] = {format: x => x.toFixed(2) + ' ' + cur}; } }
   return fmtCache[k].format(round2(v) || 0);
@@ -731,7 +734,7 @@ function plannedRestOfMonth() {
   return out;
 }
 function curSym() { try { return new Intl.NumberFormat('it-IT', {style:'currency', currency:S.settings.base}).formatToParts(0).find(x => x.type === 'currency').value; } catch (e) { return S.settings.base; } }
-const intFmt = v => new Intl.NumberFormat('it-IT', {maximumFractionDigits:0}).format(Math.round(v));
+const intFmt = v => HIDE ? '••••' : new Intl.NumberFormat('it-IT', {maximumFractionDigits:0}).format(Math.round(v));
 const ALERT_SVG = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 3 2 19h18L11 3z"/><path d="M11 9v4.5M11 16.2v.1"/></svg>';
 function liqAlert() {
   const liq = liquidity(), lv = liqLevel(liq); if (lv === 'ok') return '';
@@ -752,10 +755,10 @@ function safeToSpend() {
 function netWorthCard() {
   const now = netWorth(), ago = netWorth(addDays(today(), -29)), liq = liquidity(), lv = liqLevel(liq);
   const pct = Math.abs(ago) > .005 ? Math.round((now - ago) / Math.abs(ago) * 100) : null;
-  return `<button class="nw-stack" data-a="goto-stats" data-v="networth" aria-label="Patrimonio netto, dettagli"><span class="l1"></span><span class="l2"></span><span class="top"><span class="row-sb"><span class="lbl" style="color:inherit;opacity:.85">Patrimonio netto</span>${pct != null ? `<span class="sm b ${pct >= 0 ? 'pos' : 'neg'}">${pct > 0 ? '+' : ''}${pct}% nel mese</span>` : ''}</span><span class="row-sb" style="align-items:baseline"><span class="nw-val">${money(now)}</span><span class="sm liq-${lv}">liquidità ${money(liq)}</span></span></span></button>`;
+  return `<button class="nw-stack" data-a="goto-stats" data-v="networth" aria-label="Patrimonio netto, dettagli"><span class="top"><span class="row-sb"><span class="lbl" style="color:inherit;opacity:.85">Patrimonio netto</span>${pct != null ? `<span class="sm b ${pct >= 0 ? 'pos' : 'neg'}">${pct > 0 ? '+' : ''}${pct}% nel mese</span>` : ''}</span><span style="display:flex;flex-direction:column;gap:6px"><span class="nw-val">${money(now)}</span><span class="sm liq-${lv}">Liquidità ${money(liq)}</span></span></span></button>`;
 }
 function viewHome() {
-  let h = liqAlert() + safeToSpend() + netWorthCard();
+  let h = liqAlert() + netWorthCard() + safeToSpend();
   h += `<div class="acc-strip">${activeAccounts().map(a => `<button class="acc-card" data-a="acc-records" data-id="${a.id}" style="--c:${a.color}"><span class="acc-ic">${ACC_TYPES[a.type]?.i || '👛'}</span><span class="acc-name">${esc(a.name)}</span><b class="${accountBalance(a) < 0 ? 'neg' : ''}">${money(accountBalance(a), a.currency)}</b></button>`).join('')}<button class="acc-card add" data-a="account-form">＋<span class="acc-name">Nuovo conto</span></button></div>`;
   const due = duePlanned(); if (due.length) h += card('Da confermare', due.map(p => plannedRow(p, true)).join(''));
   for (const w of S.settings.widgets) if (w.on && WIDGETS[w.id]) h += WIDGETS[w.id]();
@@ -942,6 +945,7 @@ function render() {
   const f = UI.rf; const nf = ['type', 'acc', 'cat', 'label', 'pay'].filter(k => f[k]).length;
   let act = '';
   if (tab === 'records') act += `<button class="hbtn ${nf ? 'on' : ''}" data-a="filters" aria-label="Filtri"><svg viewBox="0 0 20 20"><path d="M3 5h14M6 10h8M8.5 15h3"/></svg></button>`;
+  if (!sub) act += `<button class="hbtn" data-a="hide" aria-label="${HIDE ? 'Mostra gli importi' : 'Nascondi gli importi'}" aria-pressed="${HIDE}">${HIDE ? '<svg viewBox="0 0 20 20"><path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.3"/><path d="M3 3l14 14"/></svg>' : '<svg viewBox="0 0 20 20"><path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.3"/></svg>'}</button>`;
   if (!sub) act += `<button class="hbtn" data-a="tab" data-v="more" aria-label="Altro e impostazioni"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg></button>`;
   if (!sub && Lock.key) act += `<button class="hbtn" data-a="lock-now" aria-label="Blocca"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg></button>`;
   $('#hactions').innerHTML = act;
@@ -1303,7 +1307,7 @@ function pinSetup(changing) {
     save(form, close) {
       const a = form.elements.p1.value, b = form.elements.p2.value;
       if (!/^\d{4,8}$/.test(a)) return toast('Il PIN deve avere da 4 a 8 cifre'), false; if (a !== b) return toast('I due PIN non coincidono'), false;
-      (async () => { if (!Lock.raw) await Lock.setRaw(rnd(32)); await Lock.wrapPin(a); await flush(); render(); toast(changing ? 'PIN cambiato' : 'PIN attivato, dati cifrati'); })();
+      (async () => { if (!Lock.raw) await Lock.setRaw(rnd(32)); await Lock.wrapPin(a); try { localStorage.setItem('tasca-pinlen', a.length); } catch (e) {} await flush(); render(); toast(changing ? 'PIN cambiato' : 'PIN attivato, dati cifrati'); })();
     }});
 }
 async function unlocked(st, needFlush) {
@@ -1311,19 +1315,19 @@ async function unlocked(st, needFlush) {
   if (needFlush) await flush();
 }
 async function showLock(rec) {
-  const L = $('#lock'); L.hidden = false; $('#app').hidden = true; let pin = '';
+  const L = $('#lock'); L.hidden = false; $('#app').hidden = true; let pin = ''; let pinLen = 0; try { pinLen = +localStorage.getItem('tasca-pinlen') || 0; } catch (e) {}
   const bio = rec.v === 2 && await DB.get('biowrap');
   L.innerHTML = `<div class="lock-brand">TASCA</div><div class="muted" style="margin-bottom:6px">Inserisci il PIN</div><div class="pin-dots" data-dots></div><div class="sm muted" data-msg>&nbsp;</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="del">⌫</button><button data-k="0">0</button><button class="ghost" data-k="ok">OK</button></div>${bio ? '<button class="btn pri" data-k="bio" style="min-width:220px">Sblocca con Face ID</button>' : ''}`;
-  const draw = () => { $('[data-dots]', L).innerHTML = Array.from({length:Math.max(4, pin.length)}, (_, i) => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join(''); };
+  const draw = () => { $('[data-dots]', L).innerHTML = Array.from({length:Math.max(pinLen || 4, pin.length)}, (_, i) => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join(''); };
   const fail = msg => { pin = ''; draw(); $('[data-msg]', L).textContent = msg; const k = $('.keypad', L); k.classList.remove('shake'); void k.offsetWidth; k.classList.add('shake'); };
   const tryPin = async () => {
     if (pin.length < 4) return; $('[data-msg]', L).textContent = 'Verifica…';
     try {
-      if (rec.v === 2) { await Lock.setRaw(await Lock.unwrapPin(pin)); await unlocked(await Lock.decrypt(rec, Lock.key)); }
+      if (rec.v === 2) { await Lock.setRaw(await Lock.unwrapPin(pin)); try { localStorage.setItem('tasca-pinlen', pin.length); } catch (e) {} await unlocked(await Lock.decrypt(rec, Lock.key)); }
       else {
         // archivio della versione 1.0: sblocca col vecchio metodo e converti
         const st = await Lock.decrypt(rec, await Lock.derive(pin, rec.salt));
-        await Lock.setRaw(rnd(32)); await Lock.wrapPin(pin); await unlocked(st, true);
+        await Lock.setRaw(rnd(32)); await Lock.wrapPin(pin); try { localStorage.setItem('tasca-pinlen', pin.length); } catch (e) {} await unlocked(st, true);
       }
     } catch (e) { Lock.clear(); fail('PIN errato'); }
   };
@@ -1331,7 +1335,7 @@ async function showLock(rec) {
     try { await Lock.setRaw(await Bio.unlockRaw()); await unlocked(await Lock.decrypt(rec, Lock.key)); }
     catch (e) { Lock.clear(); if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') $('[data-msg]', L).textContent = e.message || 'Face ID non riuscito, usa il PIN'; }
   };
-  L.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === 'bio') return tryBio(); if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') return tryPin(); else if (pin.length < 8) pin += k; draw(); };
+  L.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === 'bio') return tryBio(); if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') return tryPin(); else if (pin.length < 8) pin += k; draw(); if (pinLen && pin.length === pinLen) tryPin(); };
   draw();
   if (bio) tryBio();
 }
@@ -1354,6 +1358,7 @@ const A = {
   'stats-tab': el => { UI.statsTab = el.dataset.v; UI.drill = null; render(); },
   'budget-accept': el => { S.settings.monthlyBudget = +el.dataset.v; commit('Budget mensile impostato'); },
   nwg: el => { S.settings.nwGrowth = Math.max(0, Math.min(100, (+S.settings.nwGrowth || 0) + +el.dataset.d)); commit(); },
+  hide: () => { HIDE = !HIDE; try { localStorage.setItem('tasca-hide', HIDE ? '1' : '0'); } catch (e) {} render(); toast(HIDE ? 'Importi nascosti' : 'Importi visibili'); },
   'lock-now': async () => { await flush(); location.reload(); },
   'goto-stats': el => { UI.tab = 'stats'; UI.statsTab = el.dataset.v; UI.periods.stats = el.dataset.v === 'networth' ? {mode:'365d', offset:0} : {mode:'month', offset:0}; UI.drill = null; render(); window.scrollTo(0, 0); },
   'goto-plan': el => { UI.tab = 'plan'; UI.planTab = el.dataset.v; render(); window.scrollTo(0, 0); },
@@ -1368,7 +1373,7 @@ const A = {
   'debt-form': () => debtForm(), 'edit-debt': el => debtForm(S.debts.find(d => d.id === el.dataset.id)), 'debt-pay': el => debtPay(S.debts.find(d => d.id === el.dataset.id)),
   wmove: el => { const i = +el.dataset.i, j = i + +el.dataset.d, w = S.settings.widgets; [w[i], w[j]] = [w[j], w[i]]; commit(); },
   'pin-on': () => pinSetup(false), 'pin-change': () => pinSetup(true),
-  'pin-off': async () => { if (!confirm('Disattivare il PIN? I dati non saranno più cifrati e anche Face ID verrà disattivato.')) return; Lock.clear(); await DB.del('pinwrap'); await DB.del('biowrap'); UI.bioOn = false; await flush(); render(); toast('PIN disattivato'); },
+  'pin-off': async () => { if (!confirm('Disattivare il PIN? I dati non saranno più cifrati e anche Face ID verrà disattivato.')) return; Lock.clear(); await DB.del('pinwrap'); await DB.del('biowrap'); try { localStorage.removeItem('tasca-pinlen'); } catch (e) {} UI.bioOn = false; await flush(); render(); toast('PIN disattivato'); },
   'bio-on': async () => { try { await Bio.enroll(); UI.bioOn = true; render(); toast('Face ID attivato'); } catch (e) { if (e.name !== 'NotAllowedError') toast(e.message || 'Face ID non disponibile'); } },
   'bio-off': async () => { if (!confirm('Disattivare Face ID? Resterà lo sblocco con PIN.')) return; await DB.del('biowrap'); UI.bioOn = false; render(); toast('Face ID disattivato'); },
   'export-json': () => exportJSON(), 'export-csv': () => exportCSV(),
@@ -1398,10 +1403,11 @@ document.addEventListener('change', e => {
   if (t.dataset.file === 'import-csv') return readFile(t, importCSV);
 });
 const THEMES = {notte:{name:'Notte · blu e vetro', bg:'#0a0d1a'}, peonia:{name:'Peonia · rosa', bg:'#1a0d14'}, bordeaux:{name:'Bordeaux · vino e oro', bg:'#170a0e'}, grafite:{name:'Grafite · nero e grigio', bg:'#0b0b0c'}, carta:{name:'Carta · chiaro', bg:'#eef0f4'}};
-function themeKey() { const t = S?.settings.theme; return THEMES[t] ? t : (t === 'light' ? 'carta' : 'notte'); }
+function themeKey() { let t = S?.settings.theme; if (!t) { try { t = localStorage.getItem('tasca-theme'); } catch (e) {} } return THEMES[t] ? t : (t === 'light' ? 'carta' : 'notte'); }
 function applyTheme() {
   const th = themeKey(); document.documentElement.dataset.theme = th;
   $('meta[name=theme-color]').content = THEMES[th].bg;
+  try { localStorage.setItem('tasca-theme', th); } catch (e) {}
 }
 
 /* ============ AVVIO ============ */

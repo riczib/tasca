@@ -1,0 +1,48 @@
+# Tasca: finanze personali, solo sul tuo iPhone
+
+Tasca è una web app installabile (PWA). Dopo la prima apertura funziona completamente offline.
+Tutti i dati (conti, movimenti, budget…) restano nel database interno del telefono: niente server, niente account, niente tracciamento.
+
+## Installazione su iPhone (una volta sola, circa 10 minuti)
+
+iOS installa le web app solo da un indirizzo https. Quell'indirizzo ospita **solo il codice dell'app**, mai i tuoi dati.
+
+### Opzione consigliata: GitHub Pages (gratis e permanente)
+1. Crea un account su github.com e poi un nuovo repository **pubblico**, per esempio `tasca`.
+2. "Add file → Upload files": carica tutti i file di questa cartella (index.html, sw.js, manifest.webmanifest, le tre icone .png) e la cartella `fonts` intera, trascinandola così com'è.
+3. Settings → Pages → Source: "Deploy from a branch" → branch `main`, cartella `/ (root)` → Save.
+4. Dopo un minuto l'app è su `https://TUONOME.github.io/tasca/`.
+
+### Su iPhone
+1. Apri quell'indirizzo in **Safari** (non in Chrome).
+2. Tocca Condividi → **Aggiungi alla schermata Home**.
+3. Da quel momento apri Tasca **sempre dall'icona**. Funziona anche in modalità aereo.
+
+> L'app installata sulla Home ha un archivio separato da Safari. Se la apri dal browser vedrai un'app vuota: è normale.
+
+## Backup (importante)
+Se elimini l'icona dalla Home, iOS cancella anche i dati.
+Altro → Dati e backup → **Esporta backup completo** → Salva in File / iCloud Drive. Fallo una volta al mese.
+
+## Aggiornare l'app
+Se modifichi i file, cambia `CACHE = 'tasca-v1.0.0'` in sw.js (es. v1.0.1) e ricaricali su GitHub.
+L'app si aggiorna alla seconda apertura con connessione. I dati non vengono toccati.
+
+## Funzioni
+- Conti multipli e multivaluta (contanti, conto, carte, risparmio, investimenti…), correzione del saldo, archiviazione
+- Spese, entrate e trasferimenti (anche tra valute diverse), con categorie/sottocategorie, beneficiario, note, etichette, metodo di pagamento e stato
+- Home con widget configurabili: saldo totale, andamento, spese per categoria, flusso di cassa, budget, obiettivi, pagamenti in arrivo, ultimi movimenti
+- Statistiche: panoramica, spese ed entrate per categoria con drill-down, flusso di cassa, report (per beneficiario, etichetta, metodo di pagamento, conto). Periodi: settimana, mese, anno, ultimi N giorni, personalizzato
+- Budget settimanali, mensili e annuali, con indicatore di ritmo di spesa
+- Obiettivi di risparmio
+- Pagamenti programmati (manuali o automatici)
+- Debiti e prestiti con rimborsi
+- Ricerca e filtri
+- Esportazione CSV, importazione dell'estratto conto CSV della banca (con mappatura delle colonne e salto dei duplicati), backup e ripristino JSON
+- PIN con cifratura AES-256 del database, tema chiaro/scuro
+
+## Versioni
+- 1.1 · Sblocco con Face ID
+- 1.2 · Confronto con il periodo precedente, patrimonio netto
+- 1.3 · Nuovo design (blu notte e vetro, font Titillium Web incluso nella cartella `fonts`, licenza SIL OFL), navigazione in alto, "Puoi ancora spendere" con budget mensile, obiettivo di crescita del patrimonio, soglie di liquidità (Altro → Obiettivi e soglie)
+- 1.3.1 · Cinque temi da scegliere in Altro → Impostazioni → Tema: Notte, Peonia, Bordeaux, Grafite, Carta

@@ -1,6 +1,6 @@
 // Service worker: tiene l'app in cache per funzionare completamente offline.
 // Quando aggiorni i file, cambia il numero di versione qui sotto.
-const CACHE = 'tasca-v1.0.1';
+const CACHE = 'tasca-v1.2.0';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

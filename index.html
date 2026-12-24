@@ -103,6 +103,13 @@ svg.donut .d-sub{font-size:10px;fill:var(--muted)}
 .track>span{display:block;height:100%;border-radius:5px}
 .track .pace{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--text);opacity:.45}
 .pct{font-size:12px;color:var(--muted);width:34px;text-align:right}
+.delta{display:inline-block;font-size:11.5px;font-weight:650;padding:1px 6px;border-radius:6px;background:var(--card2);color:var(--muted);margin-left:6px;white-space:nowrap;vertical-align:middle}
+.delta.good{color:var(--inc);background:color-mix(in srgb,var(--inc) 14%,transparent)}
+.delta.bad{color:var(--exp);background:color-mix(in srgb,var(--exp) 14%,transparent)}
+.hb-l{display:flex;align-items:center;min-width:0}
+.hb-l .hb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-l .delta{overflow:visible;flex:0 0 auto}
+.nw-big{font-size:30px;font-weight:760;letter-spacing:-.02em;margin:2px 0 4px}
 .prog{margin:8px 0 4px}
 .prog .track{height:10px}
 .legend-x{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px}
@@ -205,7 +212,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.2.0';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};
@@ -215,7 +222,7 @@ const STATUS = {cleared:'Confermato',pending:'In sospeso',reconciled:'Riconcilia
 const TYPE_LBL = {expense:'Spesa',income:'Entrata',transfer:'Trasferimento'};
 const COLORS = ['#3b5bdb','#1c7ed6','#15aabf','#0ca678','#2f9e44','#74b816','#f59f00','#f76707','#e03131','#d6336c','#ae3ec9','#7048e8','#a0522d','#495057'];
 const SHADES = ['#3b5bdb','#f76707','#0ca678','#d6336c','#f59f00','#7048e8','#15aabf','#e03131','#74b816','#ae3ec9','#a0522d','#495057'];
-const WIDGET_DEFS = {trend:'Andamento del saldo',spending:'Spese del mese per categoria',cashflow:'Flusso di cassa (6 mesi)',budgets:'Budget',goals:'Obiettivi',upcoming:'Pagamenti in arrivo',recent:'Ultimi movimenti'};
+const WIDGET_DEFS = {networth:'Patrimonio netto',trend:'Andamento del saldo',spending:'Spese del mese per categoria',cashflow:'Flusso di cassa (6 mesi)',budgets:'Budget',goals:'Obiettivi',upcoming:'Pagamenti in arrivo',recent:'Ultimi movimenti'};
 const FREQ = {daily:'Ogni giorno',weekly:'Ogni settimana',monthly:'Ogni mese',yearly:'Ogni anno'};
 const FREQ_UNIT = {daily:['giorno','giorni'],weekly:['settimana','settimane'],monthly:['mese','mesi'],yearly:['anno','anni']};
 
@@ -264,23 +271,57 @@ const DB = {
   db: null,
   open() { return new Promise((res, rej) => { const r = indexedDB.open('tasca', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { this.db = r.result; res(); }; r.onerror = () => rej(r.error); }); },
   get(k) { return new Promise((res, rej) => { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
-  set(k, v) { return new Promise((res, rej) => { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+  set(k, v) { return new Promise((res, rej) => { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); },
+  del(k) { return new Promise((res, rej) => { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
 };
+/* Cifratura: i dati sono cifrati con una chiave casuale (raw), a sua volta
+   protetta dal PIN ('pinwrap') e, se attivo, da Face ID ('biowrap').
+   Gli archivi della versione 1.0 (chiave derivata direttamente dal PIN)
+   vengono convertiti al primo sblocco. */
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
 const Lock = {
-  key: null, salt: null,
+  key: null, raw: null,
   async derive(pin, salt) {
     const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:310000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
   },
-  async encrypt(obj) {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, this.key, new TextEncoder().encode(JSON.stringify(obj)));
-    return {enc:true, salt:this.salt, iv, data};
-  },
+  async seal(key, bytes) { const iv = rnd(12); const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, bytes); return {iv, data}; },
+  async open(key, rec) { return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:rec.iv}, key, rec.data)); },
+  async setRaw(raw) { this.raw = raw; this.key = await crypto.subtle.importKey('raw', raw, {name:'AES-GCM'}, false, ['encrypt', 'decrypt']); },
+  async wrapPin(pin) { const salt = rnd(16); const k = await this.derive(pin, salt); await DB.set('pinwrap', {salt, ...(await this.seal(k, this.raw))}); },
+  async unwrapPin(pin) { const p = await DB.get('pinwrap'); const k = await this.derive(pin, p.salt); return this.open(k, p); },
+  clear() { this.key = null; if (this.raw) this.raw.fill(0); this.raw = null; },
+  async encrypt(obj) { const {iv, data} = await this.seal(this.key, new TextEncoder().encode(JSON.stringify(obj))); return {enc:true, v:2, iv, data}; },
   async decrypt(rec, key) {
     const buf = await crypto.subtle.decrypt({name:'AES-GCM', iv:rec.iv}, key, rec.data);
     return JSON.parse(new TextDecoder().decode(buf));
   }
+};
+/* Face ID / Touch ID tramite passkey (WebAuthn PRF). Richiede iOS 18 o successivo. */
+const Bio = {
+  async available() { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; } },
+  async prfKey(out) {
+    const k = await crypto.subtle.importKey('raw', out, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({name:'HKDF', hash:'SHA-256', salt:new Uint8Array(32), info:new TextEncoder().encode('tasca-bio')}, k, {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+  },
+  async get(credId, salt) {
+    const a = await navigator.credentials.get({publicKey:{challenge:rnd(32), rpId:location.hostname, allowCredentials:[{type:'public-key', id:credId}], userVerification:'required', timeout:60000, extensions:{prf:{eval:{first:salt}}}}});
+    const r = a.getClientExtensionResults();
+    if (!r.prf || !r.prf.results || !r.prf.results.first) throw new Error('Questo iPhone non supporta Face ID per le web app (serve iOS 18 o successivo)');
+    return r.prf.results.first;
+  },
+  async enroll() {
+    const salt = rnd(32);
+    const cred = await navigator.credentials.create({publicKey:{challenge:rnd(32), rp:{name:'Tasca', id:location.hostname}, user:{id:rnd(16), name:'Tasca', displayName:'Tasca'},
+      pubKeyCredParams:[{type:'public-key', alg:-7}, {type:'public-key', alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'},
+      timeout:60000, extensions:{prf:{eval:{first:salt}}}}});
+    const ext = cred.getClientExtensionResults();
+    let out = ext.prf && ext.prf.results && ext.prf.results.first;
+    if (!out) out = await this.get(cred.rawId, salt);
+    const k = await this.prfKey(out);
+    await DB.set('biowrap', {credId:cred.rawId, salt, ...(await Lock.seal(k, Lock.raw))});
+  },
+  async unlockRaw() { const b = await DB.get('biowrap'); const out = await this.get(b.credId, b.salt); return Lock.open(await this.prfKey(out), b); }
 };
 let saveTimer = null;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250); }
@@ -292,7 +333,7 @@ async function flush() {
 
 /* ============ STATO ============ */
 let S = null;
-const UI = {tab:'home', more:null, periods:{records:{mode:'month', offset:0}, stats:{mode:'month', offset:0}}, rf:{q:'', type:'', acc:'', cat:'', label:'', pay:''}, statsTab:'overview', statsAcc:'', drill:null, planTab:'budgets', lastAccount:null};
+const UI = {tab:'home', more:null, periods:{records:{mode:'month', offset:0}, stats:{mode:'month', offset:0}}, rf:{q:'', type:'', acc:'', cat:'', label:'', pay:''}, statsTab:'overview', statsAcc:'', drill:null, planTab:'budgets', lastAccount:null, bioOk:false, bioOn:false};
 
 function defaultCategories() {
   const out = [];
@@ -463,6 +504,50 @@ function budgetSpent(b, range) {
 }
 const debtPaid = d => (d.payments || []).reduce((s, p) => s + p.amount, 0);
 
+/* Confronto con il periodo precedente. Se il periodo è in corso (es. questo mese),
+   si confronta con lo stesso numero di giorni del periodo prima, per non falsare i numeri. */
+function prevRangeOf(p, r) {
+  if (p.mode === 'all') return null;
+  const nav = ['week', 'month', 'year'].includes(p.mode); let pr;
+  if (nav) pr = getRange({...p, offset:p.offset - 1});
+  else { const len = Math.round((r.end - r.start) / 864e5); pr = {start:addDays(r.start, -len), end:new Date(r.start), label:`i ${len} giorni precedenti`}; }
+  const t1 = addDays(today(), 1);
+  if (nav && r.end > t1 && r.start < t1) {
+    const days = Math.round((t1 - r.start) / 864e5); const e = addDays(pr.start, days);
+    if (e < pr.end) pr = {...pr, end:e, label:`${pr.label} (primi ${days} giorni)`};
+  }
+  return pr;
+}
+function deltaBadge(cur, prev, upGood) {
+  if (prev == null || (prev < .005 && cur < .005)) return '';
+  if (prev < .005) return `<span class="delta ${upGood ? 'good' : 'bad'}">nuova</span>`;
+  const pct = Math.round((cur - prev) / prev * 100);
+  if (!pct) return '<span class="delta">=</span>';
+  return `<span class="delta ${(upGood ? pct > 0 : pct < 0) ? 'good' : 'bad'}">${pct > 0 ? '+' : ''}${pct}%</span>`;
+}
+
+/* Patrimonio netto = saldo di tutti i conti (anche quelli esclusi dalle statistiche)
+   + crediti verso altri − debiti verso altri, in valuta principale. */
+const NW_GROUPS = {liquid:'Liquidità', savings:'Risparmio', invest:'Investimenti', card:'Carte di credito', loan:'Prestiti e mutui', lent:'Crediti verso altri', borrowed:'Debiti verso altri'};
+const nwGroupOf = a => ({cash:'liquid', bank:'liquid', prepaid:'liquid', other:'liquid', savings:'savings', invest:'invest', card:'card', loan:'loan'})[a.type] || 'liquid';
+function debtRemaining(d, t) {
+  if (t && parseDate(d.date) >= t) return 0;
+  const pays = (d.payments || []).filter(p => !t || parseDate(p.date) < t);
+  if (d.closed) { const last = (d.payments || []).map(p => p.date).sort().pop(); if (!t || !last || parseDate(last) < t) return 0; }
+  return Math.max(0, d.amount - pays.reduce((s, p) => s + p.amount, 0));
+}
+function netWorthParts(t) {
+  const g = {}; Object.keys(NW_GROUPS).forEach(k => g[k] = 0);
+  for (const a of S.accounts) g[nwGroupOf(a)] += toBase(accountBalance(a, t), a.currency);
+  for (const d of S.debts) g[d.kind === 'lent' ? 'lent' : 'borrowed'] += (d.kind === 'lent' ? 1 : -1) * toBase(debtRemaining(d, t), d.currency);
+  return g;
+}
+const netWorth = t => Object.values(netWorthParts(t)).reduce((s, v) => s + v, 0);
+function netWorthSeries(range) {
+  const t1 = addDays(today(), 1);
+  return buckets(range).map(b => ({label:b.label, value:netWorth(b.end >= t1 ? undefined : b.end)}));
+}
+
 /* ============ GRAFICI (SVG) ============ */
 function lineChart(pts, color = 'var(--pri)') {
   if (!pts.length) return '';
@@ -501,9 +586,9 @@ function donutBlock(items, sub) {
   const segs = rest > 0 ? [...top, {label:'Altre', color:'#adb5bd', value:rest}] : top;
   return `<div class="donut-wrap">${donut(segs, money(total), sub)}<div class="legend">${segs.map(s => `<div><i style="background:${s.color}"></i><span>${esc(s.label)}</span><b>${total ? Math.round(s.value / total * 100) : 0}%</b></div>`).join('') || '<span class="muted">Nessun dato</span>'}</div></div>`;
 }
-function hbars(items, action) {
+function hbars(items, action, prevMap, upGood) {
   const total = items.reduce((s, x) => s + x.value, 0);
-  return items.map(it => `<button class="hbar" ${action ? `data-a="${action}" data-id="${it.id}"` : ''}><span class="ic" style="background:${it.color}22">${it.icon || ''}</span><span class="hb-main"><span class="hb-top"><span>${esc(it.label)}</span><b>${money(it.value)}</b></span><span class="track"><span style="width:${total ? (it.value / total * 100).toFixed(1) : 0}%;background:${it.color}"></span></span></span><span class="pct">${total ? Math.round(it.value / total * 100) : 0}%</span></button>`).join('');
+  return items.map(it => `<button class="hbar" ${action ? `data-a="${action}" data-id="${it.id}"` : ''}><span class="ic" style="background:${it.color}22">${it.icon || ''}</span><span class="hb-main"><span class="hb-top"><span class="hb-l"><span class="hb-n">${esc(it.label)}</span>${prevMap ? deltaBadge(it.value, prevMap.get(it.id) || 0, upGood) : ''}</span><b>${money(it.value)}</b></span><span class="track"><span style="width:${total ? (it.value / total * 100).toFixed(1) : 0}%;background:${it.color}"></span></span></span><span class="pct">${total ? Math.round(it.value / total * 100) : 0}%</span></button>`).join('');
 }
 
 /* ============ COMPONENTI UI ============ */
@@ -571,6 +656,10 @@ function goalCard(g) {
 
 /* ============ VISTE ============ */
 const WIDGETS = {
+  networth() {
+    const now = netWorth(), ago = netWorth(addDays(today(), -29)), diff = now - ago;
+    return card('Patrimonio netto', `<div class="nw-big ${now < 0 ? 'neg' : ''}">${money(now)}</div><div class="sm"><span class="${diff < 0 ? 'neg' : diff > 0 ? 'pos' : 'muted'}">${money(diff, null, true)}</span> <span class="muted">negli ultimi 30 giorni</span></div><div style="margin-top:8px">${lineChart(netWorthSeries(getRange({mode:'365d'})))}</div>`, '<button class="link" data-a="goto-stats" data-v="networth">Dettagli</button>');
+  },
   trend() { const r = getRange({mode:'30d'}); const ids = S.accounts.filter(a => !a.excludeStats).map(a => a.id); return card('Andamento del saldo · 30 giorni', lineChart(balanceSeries(r, ids))); },
   spending() { const r = getRange({mode:'month', offset:0}); const items = catBreakdown(recordsIn(r), 'expense', null, S.accounts.filter(a => !a.excludeStats).map(a => a.id)); return card('Spese del mese', items.length ? donutBlock(items, 'spese') : '<div class="empty">Ancora nessuna spesa questo mese</div>', '<button class="link" data-a="goto-stats" data-v="expense">Dettagli</button>'); },
   cashflow() {
@@ -615,29 +704,48 @@ function viewRecords() {
 }
 function viewStats() {
   const range = getRange(UI.periods.stats), ids = statsAccIds(), recs = recordsIn(range, ids), s = sums(recs, ids);
-  const tabs = {overview:'Panoramica', expense:'Spese', income:'Entrate', cashflow:'Flusso', report:'Report'};
+  const tabs = {overview:'Panoramica', expense:'Spese', income:'Entrate', cashflow:'Flusso', networth:'Patrimonio', report:'Report'};
+  const pr = prevRangeOf(UI.periods.stats, range);
   let h = periodBar('stats');
-  h += `<label class="fld" style="margin-bottom:12px"><span>Conti inclusi</span><select data-ch="stats-acc">${opt('', 'Tutti (esclusi quelli fuori statistiche)', UI.statsAcc)}${S.accounts.filter(a => !a.excludeStats).map(a => opt(a.id, a.name, UI.statsAcc)).join('')}</select></label>`;
+  if (UI.statsTab !== 'networth') h += `<label class="fld" style="margin-bottom:12px"><span>Conti inclusi</span><select data-ch="stats-acc">${opt('', 'Tutti (esclusi quelli fuori statistiche)', UI.statsAcc)}${S.accounts.filter(a => !a.excludeStats).map(a => opt(a.id, a.name, UI.statsAcc)).join('')}</select></label>`;
   h += `<div class="seg">${Object.entries(tabs).map(([k, l]) => `<button data-a="stats-tab" data-v="${k}" class="${UI.statsTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const t = today(); const effEnd = range.end > addDays(t, 1) && range.start <= t ? addDays(t, 1) : range.end;
   const days = Math.max(1, Math.round((effEnd - range.start) / 864e5));
   if (UI.statsTab === 'overview') {
-    h += `<div class="kpis"><div class="kpi"><span class="muted sm">Entrate</span><b class="pos">${money(s.inc)}</b></div><div class="kpi"><span class="muted sm">Uscite</span><b class="neg">${money(s.exp)}</b></div><div class="kpi"><span class="muted sm">Risparmio netto</span><b class="${s.net < 0 ? 'neg' : 'pos'}">${money(s.net, null, true)}</b></div><div class="kpi"><span class="muted sm">Spesa media / giorno</span><b>${money(s.exp / days)}</b></div></div>`;
+    const ps = pr ? sums(recordsIn(pr, ids), ids) : null;
+    const vs = (c, p, up) => ps ? `<div style="margin-top:3px">${deltaBadge(c, p, up) || '<span class="delta">—</span>'}<span class="xs muted"> vs prec.</span></div>` : '';
+    h += `<div class="kpis"><div class="kpi"><span class="muted sm">Entrate</span><b class="pos">${money(s.inc)}</b>${vs(s.inc, ps?.inc, true)}</div><div class="kpi"><span class="muted sm">Uscite</span><b class="neg">${money(s.exp)}</b>${vs(s.exp, ps?.exp, false)}</div><div class="kpi"><span class="muted sm">Risparmio netto</span><b class="${s.net < 0 ? 'neg' : 'pos'}">${money(s.net, null, true)}</b></div><div class="kpi"><span class="muted sm">Spesa media / giorno</span><b>${money(s.exp / days)}</b></div></div>`;
     if (s.inc > 0) h += `<div class="note">Tasso di risparmio: <b>${Math.round(s.net / s.inc * 100)}%</b> delle entrate.</div>`;
     h += card('Andamento del saldo', lineChart(balanceSeries(range, ids)));
     const items = catBreakdown(recs, 'expense', null, ids);
     h += card('Spese per categoria', items.length ? donutBlock(items, 'spese') : '<div class="empty">Nessuna spesa nel periodo</div>');
+    if (pr) {
+      const cm = new Map(items.map(x => [x.id, x.value])), pm = new Map(catBreakdown(recordsIn(pr, ids), 'expense', null, ids).map(x => [x.id, x.value]));
+      const rows = [...new Set([...cm.keys(), ...pm.keys()])].map(id => { const c = cat(id); const cur = cm.get(id) || 0, prev = pm.get(id) || 0; return {id, icon:c?.icon || '❓', label:c?.name || '—', cur, prev, diff:cur - prev}; })
+        .filter(r => Math.abs(r.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 6);
+      h += card(`Cosa è cambiato rispetto a ${pr.label}`, rows.length ? `<table class="rep">${rows.map(r => `<tr><td>${r.icon} ${esc(r.label)}<div class="xs muted">${money(r.prev)} → ${money(r.cur)}</div></td><td><b class="${r.diff > 0 ? 'neg' : 'pos'}">${money(r.diff, null, true)}</b>${deltaBadge(r.cur, r.prev, false)}</td></tr>`).join('')}</table>` : '<div class="empty">Spese in linea con il periodo precedente</div>');
+    }
   } else if (UI.statsTab === 'expense' || UI.statsTab === 'income') {
     const type = UI.statsTab; const drill = UI.drill && cat(UI.drill) && topCat(cat(UI.drill)).nature !== (type === 'expense' ? 'income' : 'expense') ? UI.drill : null;
     const items = catBreakdown(recs, type, drill, ids); const word = type === 'expense' ? 'spese' : 'entrate';
+    const prevItems = pr ? catBreakdown(recordsIn(pr, ids), type, drill, ids) : null; const prevMap = prevItems ? new Map(prevItems.map(x => [x.id, x.value])) : null;
     if (drill) h += `<button class="link" data-a="drill" data-id="" style="margin:0 4px 10px">‹ Tutte le categorie</button>`;
-    h += card(drill ? `${cat(drill).icon} ${cat(drill).name}` : (type === 'expense' ? 'Spese per categoria' : 'Entrate per categoria'), items.length ? donutBlock(items, word) + '<div style="margin-top:10px">' + hbars(items, drill ? 'drill-recs' : 'drill') + '</div>' : `<div class="empty">Nessun dato nel periodo</div>`);
+    if (prevItems) { const tc = items.reduce((a, x) => a + x.value, 0), tp = prevItems.reduce((a, x) => a + x.value, 0); h += `<div class="note">Totale ${word}: <b>${money(tc)}</b> ${deltaBadge(tc, tp, type === 'income')}<br><span class="xs">Confronto con ${esc(pr.label)}: ${money(tp)}</span></div>`; }
+    h += card(drill ? `${cat(drill).icon} ${cat(drill).name}` : (type === 'expense' ? 'Spese per categoria' : 'Entrate per categoria'), items.length ? donutBlock(items, word) + '<div style="margin-top:10px">' + hbars(items, drill ? 'drill-recs' : 'drill', prevMap, type === 'income') + '</div>' : `<div class="empty">Nessun dato nel periodo</div>`);
     const bs = buckets(range); const tr = bs.map(b => ({label:b.label, value:recs.filter(r => r.type === type && ids.includes(r.accountId) && (!drill || topCat(cat(r.categoryId))?.id === drill) && parseDate(r.date) >= b.start && parseDate(r.date) < b.end).reduce((a, r) => a + recBase(r), 0)}));
     if (tr.length > 1) h += card(type === 'expense' ? 'Spese nel tempo' : 'Entrate nel tempo', lineChart(tr, type === 'expense' ? 'var(--exp)' : 'var(--inc)'));
   } else if (UI.statsTab === 'cashflow') {
     const bs = buckets(range); const rows = bs.map(b => { const ss = sums(recs.filter(r => { const d = parseDate(r.date); return d >= b.start && d < b.end; }), ids); return {label:b.label, inc:ss.inc, exp:ss.exp, net:ss.net, b}; });
     h += card('Entrate vs uscite', barChart(rows));
     h += card('Dettaglio', `<table class="rep">${rows.filter(r => r.inc || r.exp).map(r => `<tr><td>${esc(r.b.end - r.b.start > 864e5 * 1.5 ? fmtD(r.b.start) + ' – ' + fmtD(addDays(r.b.end, -1)) : fmtD(r.b.start))}</td><td class="pos">+${money(r.inc)}</td><td class="neg">−${money(r.exp)}</td><td><b class="${r.net < 0 ? 'neg' : 'pos'}">${money(r.net, null, true)}</b></td></tr>`).join('') || '<tr><td class="muted">Nessun movimento</td><td></td></tr>'}<tr class="tot"><td>Totale</td><td class="pos">+${money(s.inc)}</td><td class="neg">−${money(s.exp)}</td><td>${money(s.net, null, true)}</td></tr></table>`);
+  } else if (UI.statsTab === 'networth') {
+    const t1 = addDays(today(), 1); const endT = range.end >= t1 ? undefined : range.end;
+    const nowV = netWorth(endT), startV = netWorth(range.start), diff = nowV - startV;
+    h += `<section class="card hero"><div class="muted sm">Patrimonio netto ${endT ? 'a fine periodo' : 'oggi'}</div><div class="big ${nowV < 0 ? 'neg' : ''}">${money(nowV)}</div><div class="sm"><span class="${diff < 0 ? 'neg' : diff > 0 ? 'pos' : 'muted'}">${money(diff, null, true)}</span> ${Math.abs(startV) > .005 ? deltaBadge(nowV, startV, true) : ''} <span class="muted">dall'inizio del periodo</span></div></section>`;
+    h += card('Andamento', lineChart(netWorthSeries(range)));
+    const parts = netWorthParts(endT);
+    h += card('Composizione', `<table class="rep">${Object.entries(NW_GROUPS).filter(([k]) => Math.abs(parts[k]) > .005).map(([k, l]) => `<tr><td>${l}</td><td class="${parts[k] < 0 ? 'neg' : ''}">${money(parts[k])}</td></tr>`).join('') || '<tr><td class="muted">Nessun dato</td><td></td></tr>'}<tr class="tot"><td>Patrimonio netto</td><td>${money(nowV)}</td></tr></table>`);
+    h += `<div class="note">Include tutti i conti, anche quelli esclusi dalle statistiche, più crediti e debiti verso altre persone. Per i conti investimento conta il saldo che registri: quando cambia il valore di mercato, aggiornalo da Altro → Conti → saldo attuale. Conviene escludere quel conto dalle statistiche, così le correzioni non finiscono tra entrate e spese.</div>`;
   } else {
     const inc = catBreakdown(recs, 'income', null, ids), exp = catBreakdown(recs, 'expense', null, ids);
     const tbl = (items, tot, cls) => `<table class="rep">${items.map(i => `<tr><td>${i.icon} ${esc(i.label)}</td><td>${money(i.value)}</td></tr>`).join('')}<tr class="tot"><td>Totale</td><td class="${cls}">${money(tot)}</td></tr></table>`;
@@ -687,7 +795,7 @@ function viewMore() {
   if (p === 'labels') return (S.labels.length ? `<div class="card" style="padding:2px 12px">${S.labels.map(l => `<button class="list-btn" data-a="label-form" data-id="${l.id}"><span class="ic" style="background:${l.color}"></span><span class="grow"><b>${esc(l.name)}</b><div class="sm muted">${S.records.filter(r => (r.labels || []).includes(l.id)).length} movimenti</div></span><span class="chev">›</span></button>`).join('')}</div>` : `<div class="empty"><div class="e-ic">🏷️</div>Le etichette servono a raggruppare movimenti trasversali alle categorie, ad esempio "Viaggio Australia" o "Lavoro".</div>`) + `<button class="btn pri block" data-a="label-form">+ Nuova etichetta</button>`;
   if (p === 'settings') return viewSettings();
   if (p === 'data') return viewData();
-  if (p === 'privacy') return `<div class="card"><p><b>Dove sono i tuoi dati?</b><br>Solo su questo iPhone, nel database interno dell'app (IndexedDB). Non esiste un server, un account o un collegamento a terzi: l'app non fa nessuna richiesta di rete dopo l'installazione.</p><p><b>Cosa succede se cancello l'app dalla Home?</b><br>iOS cancella anche i dati. Fai un backup periodico da Altro → Dati e backup e salvalo in File.</p><p><b>Il PIN cifra i dati?</b><br>Sì. Con il PIN attivo il database è cifrato con AES-256-GCM, con chiave derivata dal PIN (PBKDF2, 310.000 iterazioni). Se dimentichi il PIN i dati non sono recuperabili, tranne che da un backup.</p><p class="muted sm">Versione ${APP_VERSION}</p></div>`;
+  if (p === 'privacy') return `<div class="card"><p><b>Dove sono i tuoi dati?</b><br>Solo su questo iPhone, nel database interno dell'app (IndexedDB). Non esiste un server, un account o un collegamento a terzi: l'app non fa nessuna richiesta di rete dopo l'installazione.</p><p><b>Cosa succede se cancello l'app dalla Home?</b><br>iOS cancella anche i dati. Fai un backup periodico da Altro → Dati e backup e salvalo in File.</p><p><b>Il PIN cifra i dati?</b><br>Sì. Con il PIN attivo il database è cifrato con AES-256-GCM. La chiave è protetta dal PIN (PBKDF2, 310.000 iterazioni) e, se lo attivi, da Face ID tramite una passkey salvata nel portachiavi dell'iPhone. Se dimentichi il PIN e Face ID non funziona, i dati non sono recuperabili, tranne che da un backup.</p><p class="muted sm">Versione ${APP_VERSION}</p></div>`;
   const item = (a, icon, title, sub, v) => `<button class="list-btn" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="ic" style="background:var(--pri-soft)">${icon}</span><span class="grow"><b>${title}</b><div class="sm muted">${sub}</div></span><span class="chev">›</span></button>`;
   return `<div class="card" style="padding:2px 12px">${item('more', '🏦', 'Conti', `${S.accounts.length} conti`, 'accounts')}${item('more', '🗂️', 'Categorie', `${S.categories.filter(c => !c.parentId).length} principali, ${S.categories.filter(c => c.parentId).length} sottocategorie`, 'categories')}${item('more', '🏷️', 'Etichette', `${S.labels.length} etichette`, 'labels')}</div>
   <div class="card" style="padding:2px 12px">${item('more', '⚙️', 'Impostazioni', 'Valuta, cambi, tema, widget, PIN', 'settings')}${item('more', '💾', 'Dati e backup', 'Backup, CSV, importazione estratto conto', 'data')}${item('more', '🔒', 'Privacy', 'Come vengono conservati i dati', 'privacy')}</div>
@@ -705,7 +813,7 @@ function viewSettings() {
   <h4>Widget della Home</h4>
   <div class="box">${st.widgets.map((w, i) => `<div class="list-btn" style="gap:8px"><label class="row grow" style="gap:10px;flex-wrap:nowrap"><input type="checkbox" data-wid="${w.id}" ${w.on ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--pri)"><span>${WIDGET_DEFS[w.id]}</span></label><button class="btn sm" data-a="wmove" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑</button><button class="btn sm" data-a="wmove" data-i="${i}" data-d="1" ${i < st.widgets.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}</div>
   <h4>Sicurezza</h4>
-  <div class="box">${Lock.key ? `<button class="list-btn" data-a="pin-change"><span class="grow"><b>Cambia PIN</b></span><span class="chev">›</span></button><button class="list-btn" data-a="pin-off"><span class="grow"><b class="neg">Disattiva PIN e cifratura</b></span></button>` : `<button class="list-btn" data-a="pin-on"><span class="grow"><b>Attiva PIN e cifratura</b><div class="sm muted">Chiede il PIN all'apertura e cifra il database</div></span><span class="chev">›</span></button>`}</div>`;
+  <div class="box">${Lock.key ? `<button class="list-btn" data-a="pin-change"><span class="grow"><b>Cambia PIN</b></span><span class="chev">›</span></button>${UI.bioOk ? (UI.bioOn ? `<button class="list-btn" data-a="bio-off"><span class="grow"><b>Face ID attivo</b><div class="sm muted">Tocca per disattivarlo: resterà il PIN</div></span></button>` : `<button class="list-btn" data-a="bio-on"><span class="grow"><b>Attiva Face ID</b><div class="sm muted">Sblocca Tasca con il viso; il PIN resta come riserva</div></span><span class="chev">›</span></button>`) : ''}<button class="list-btn" data-a="pin-off"><span class="grow"><b class="neg">Disattiva PIN e cifratura</b></span></button>` : `<button class="list-btn" data-a="pin-on"><span class="grow"><b>Attiva PIN e cifratura</b><div class="sm muted">Chiede il PIN all'apertura e cifra il database. Serve anche per usare Face ID.</div></span><span class="chev">›</span></button>`}</div>`;
 }
 function viewData() {
   return `<div class="note">Il backup contiene tutto: conti, movimenti, categorie, budget, obiettivi, programmati, debiti e impostazioni. Salvalo in File o iCloud Drive almeno una volta al mese.</div>
@@ -1086,20 +1194,37 @@ function pinSetup(changing) {
     save(form, close) {
       const a = form.elements.p1.value, b = form.elements.p2.value;
       if (!/^\d{4,8}$/.test(a)) return toast('Il PIN deve avere da 4 a 8 cifre'), false; if (a !== b) return toast('I due PIN non coincidono'), false;
-      (async () => { const salt = crypto.getRandomValues(new Uint8Array(16)); Lock.key = await Lock.derive(a, salt); Lock.salt = salt; await flush(); render(); toast('PIN attivato, dati cifrati'); })();
+      (async () => { if (!Lock.raw) await Lock.setRaw(rnd(32)); await Lock.wrapPin(a); await flush(); render(); toast(changing ? 'PIN cambiato' : 'PIN attivato, dati cifrati'); })();
     }});
 }
-function showLock(rec) {
+async function unlocked(st, needFlush) {
+  S = migrate(st); const L = $('#lock'); L.hidden = true; L.innerHTML = ''; L.onclick = null; start();
+  if (needFlush) await flush();
+}
+async function showLock(rec) {
   const L = $('#lock'); L.hidden = false; $('#app').hidden = true; let pin = '';
-  L.innerHTML = `<div class="lock-logo">🔒</div><b>Inserisci il PIN</b><div class="pin-dots" data-dots></div><div class="sm muted" data-msg>&nbsp;</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="del">⌫</button><button data-k="0">0</button><button class="ghost" data-k="ok">OK</button></div>`;
+  const bio = rec.v === 2 && await DB.get('biowrap');
+  L.innerHTML = `<div class="lock-logo">🔒</div><b>Inserisci il PIN</b><div class="pin-dots" data-dots></div><div class="sm muted" data-msg>&nbsp;</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="del">⌫</button><button data-k="0">0</button><button class="ghost" data-k="ok">OK</button></div>${bio ? '<button class="btn" data-k="bio" style="min-width:220px">Usa Face ID</button>' : ''}`;
   const draw = () => { $('[data-dots]', L).innerHTML = Array.from({length:Math.max(4, pin.length)}, (_, i) => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join(''); };
+  const fail = msg => { pin = ''; draw(); $('[data-msg]', L).textContent = msg; const k = $('.keypad', L); k.classList.remove('shake'); void k.offsetWidth; k.classList.add('shake'); };
   const tryPin = async () => {
     if (pin.length < 4) return; $('[data-msg]', L).textContent = 'Verifica…';
-    try { const key = await Lock.derive(pin, rec.salt); const st = await Lock.decrypt(rec, key); Lock.key = key; Lock.salt = rec.salt; S = migrate(st); L.hidden = true; L.innerHTML = ''; start(); }
-    catch (e) { pin = ''; draw(); $('[data-msg]', L).textContent = 'PIN errato'; const k = $('.keypad', L); k.classList.remove('shake'); void k.offsetWidth; k.classList.add('shake'); }
+    try {
+      if (rec.v === 2) { await Lock.setRaw(await Lock.unwrapPin(pin)); await unlocked(await Lock.decrypt(rec, Lock.key)); }
+      else {
+        // archivio della versione 1.0: sblocca col vecchio metodo e converti
+        const st = await Lock.decrypt(rec, await Lock.derive(pin, rec.salt));
+        await Lock.setRaw(rnd(32)); await Lock.wrapPin(pin); await unlocked(st, true);
+      }
+    } catch (e) { Lock.clear(); fail('PIN errato'); }
   };
-  L.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') return tryPin(); else if (pin.length < 8) pin += k; draw(); };
+  const tryBio = async () => {
+    try { await Lock.setRaw(await Bio.unlockRaw()); await unlocked(await Lock.decrypt(rec, Lock.key)); }
+    catch (e) { Lock.clear(); if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') $('[data-msg]', L).textContent = e.message || 'Face ID non riuscito, usa il PIN'; }
+  };
+  L.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === 'bio') return tryBio(); if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') return tryPin(); else if (pin.length < 8) pin += k; draw(); };
   draw();
+  if (bio) tryBio();
 }
 
 /* ============ AZIONI ============ */
@@ -1118,7 +1243,7 @@ const A = {
   filters: () => filtersSheet(),
   'clear-filters': () => { Object.assign(UI.rf, {type:'', acc:'', cat:'', label:'', pay:''}); render(); },
   'stats-tab': el => { UI.statsTab = el.dataset.v; UI.drill = null; render(); },
-  'goto-stats': el => { UI.tab = 'stats'; UI.statsTab = el.dataset.v; UI.periods.stats = {mode:'month', offset:0}; UI.drill = null; render(); window.scrollTo(0, 0); },
+  'goto-stats': el => { UI.tab = 'stats'; UI.statsTab = el.dataset.v; UI.periods.stats = el.dataset.v === 'networth' ? {mode:'365d', offset:0} : {mode:'month', offset:0}; UI.drill = null; render(); window.scrollTo(0, 0); },
   'goto-plan': el => { UI.tab = 'plan'; UI.planTab = el.dataset.v; render(); window.scrollTo(0, 0); },
   drill: el => { UI.drill = el.dataset.id || null; render(); window.scrollTo(0, 0); },
   'drill-recs': el => { const r = UI.periods.stats; UI.periods.records = {...r}; Object.assign(UI.rf, {type:UI.statsTab, cat:el.dataset.id, acc:UI.statsAcc, label:'', pay:'', q:''}); UI.tab = 'records'; render(); window.scrollTo(0, 0); },
@@ -1131,9 +1256,11 @@ const A = {
   'debt-form': () => debtForm(), 'edit-debt': el => debtForm(S.debts.find(d => d.id === el.dataset.id)), 'debt-pay': el => debtPay(S.debts.find(d => d.id === el.dataset.id)),
   wmove: el => { const i = +el.dataset.i, j = i + +el.dataset.d, w = S.settings.widgets; [w[i], w[j]] = [w[j], w[i]]; commit(); },
   'pin-on': () => pinSetup(false), 'pin-change': () => pinSetup(true),
-  'pin-off': async () => { if (!confirm('Disattivare il PIN? I dati non saranno più cifrati.')) return; Lock.key = null; Lock.salt = null; await flush(); render(); toast('PIN disattivato'); },
+  'pin-off': async () => { if (!confirm('Disattivare il PIN? I dati non saranno più cifrati e anche Face ID verrà disattivato.')) return; Lock.clear(); await DB.del('pinwrap'); await DB.del('biowrap'); UI.bioOn = false; await flush(); render(); toast('PIN disattivato'); },
+  'bio-on': async () => { try { await Bio.enroll(); UI.bioOn = true; render(); toast('Face ID attivato'); } catch (e) { if (e.name !== 'NotAllowedError') toast(e.message || 'Face ID non disponibile'); } },
+  'bio-off': async () => { if (!confirm('Disattivare Face ID? Resterà lo sblocco con PIN.')) return; await DB.del('biowrap'); UI.bioOn = false; render(); toast('Face ID disattivato'); },
   'export-json': () => exportJSON(), 'export-csv': () => exportCSV(),
-  wipe: async () => { if (!confirm('Cancellare TUTTI i dati? L\'operazione è irreversibile.')) return; if (prompt('Scrivi CANCELLA per confermare') !== 'CANCELLA') return; S = defaultState(); Lock.key = null; await flush(); UI.tab = 'home'; UI.more = null; render(); toast('Dati cancellati'); }
+  wipe: async () => { if (!confirm('Cancellare TUTTI i dati? L\'operazione è irreversibile.')) return; if (prompt('Scrivi CANCELLA per confermare') !== 'CANCELLA') return; S = defaultState(); Lock.clear(); await DB.del('pinwrap'); await DB.del('biowrap'); UI.bioOn = false; await flush(); UI.tab = 'home'; UI.more = null; render(); toast('Dati cancellati'); }
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; const f = A[el.dataset.a]; if (f) { e.preventDefault(); f(el, e); } });
 document.addEventListener('input', e => { if (e.target.dataset.in === 'search') { UI.rf.q = e.target.value; clearTimeout(A.st); A.st = setTimeout(() => { const pos = e.target.selectionStart; render(); const s = $('.search'); if (s) { s.focus(); try { s.setSelectionRange(pos, pos); } catch (_) {} } }, 250); } });
@@ -1159,6 +1286,7 @@ function applyTheme() {
 let hiddenAt = 0;
 function start() {
   applyTheme(); $('#app').hidden = false; processAutoPlanned(); render();
+  Promise.all([Bio.available(), DB.get('biowrap')]).then(([ok, bw]) => { UI.bioOk = ok; UI.bioOn = !!bw && !!Lock.key; if (UI.tab === 'more' && UI.more === 'settings' && !$('#sheets').children.length) render(); });
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
 async function boot() {

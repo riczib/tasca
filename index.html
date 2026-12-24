@@ -13,10 +13,10 @@
 <link rel="icon" href="icon-192.png">
 <title>Tasca</title>
 <style>
-@font-face{font-family:'Titillium';src:url(fonts/titillium-400.woff2) format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Titillium';src:url(fonts/titillium-600.woff2) format('woff2');font-weight:600;font-display:swap}
-@font-face{font-family:'Titillium';src:url(fonts/titillium-700.woff2) format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'Titillium';src:url(fonts/titillium-900.woff2) format('woff2');font-weight:900;font-display:swap}
+@font-face{font-family:'Titillium';src:url(titillium-400.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Titillium';src:url(titillium-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Titillium';src:url(titillium-700.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Titillium';src:url(titillium-900.woff2) format('woff2');font-weight:900;font-display:swap}
 /* Design D: blu notte, vetro, Titillium. Una tinta per ruolo. */
 /* Temi (1.3.1): Notte, Peonia, Bordeaux, Grafite, Carta. Una tinta per ruolo. */
 :root,[data-theme=notte]{--bg:#0a0d1a;--card:rgba(255,255,255,.07);--card2:rgba(255,255,255,.045);--solid:#151a2c;--text:#f2f4ff;--muted:#aeb4d6;--faint:#7f87ae;--line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.14);--pri:#8c9bff;--on-pri:#0a0d1a;--pri-soft:rgba(140,155,255,.18);--plan:#8c9bff;--inc:#6ee7b7;--exp:#ffb39e;--neg:#ff9aac;--warn:#ffc876;--crit:#ff7a90;--inc-soft:rgba(110,231,183,.16);--crit-soft:rgba(255,122,144,.16);--warn-soft:rgba(255,200,118,.16);--orb1:rgba(140,155,255,.34);--orb2:rgba(255,148,120,.14);--glass:rgba(16,20,38,.72);--pill-on:rgba(255,255,255,.16);--pill-on-text:#f2f4ff;--nw-l1:rgba(255,200,118,.22);--nw-l2:rgba(110,231,183,.2);--nw-top:rgba(140,155,255,.3);--nw-line:rgba(255,255,255,.2);--nw-text:#f2f4ff;--nw-shadow:0 18px 40px rgba(0,0,0,.3);--fab-shadow:0 14px 34px rgba(140,155,255,.45);--toast:#1d2340;--shadow:none;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
@@ -253,7 +253,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};

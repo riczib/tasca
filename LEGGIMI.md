@@ -9,7 +9,7 @@ iOS installa le web app solo da un indirizzo https. Quell'indirizzo ospita **sol
 
 ### Opzione consigliata: GitHub Pages (gratis e permanente)
 1. Crea un account su github.com e poi un nuovo repository **pubblico**, per esempio `tasca`.
-2. "Add file → Upload files": carica tutti i file di questa cartella (index.html, sw.js, manifest.webmanifest, le tre icone .png) e la cartella `fonts` intera, trascinandola così com'è.
+2. "Add file → Upload files": carica tutti i file di questa cartella (index.html, sw.js, manifest.webmanifest, le tre icone .png) e i quattro file del font `titillium-*.woff2`.
 3. Settings → Pages → Source: "Deploy from a branch" → branch `main`, cartella `/ (root)` → Save.
 4. Dopo un minuto l'app è su `https://TUONOME.github.io/tasca/`.
 
@@ -44,5 +44,6 @@ L'app si aggiorna alla seconda apertura con connessione. I dati non vengono tocc
 ## Versioni
 - 1.1 · Sblocco con Face ID
 - 1.2 · Confronto con il periodo precedente, patrimonio netto
-- 1.3 · Nuovo design (blu notte e vetro, font Titillium Web incluso nella cartella `fonts`, licenza SIL OFL), navigazione in alto, "Puoi ancora spendere" con budget mensile, obiettivo di crescita del patrimonio, soglie di liquidità (Altro → Obiettivi e soglie)
+- 1.3 · Nuovo design (blu notte e vetro, font Titillium Web incluso (file titillium-*.woff2, licenza SIL OFL in titillium-OFL.txt)), navigazione in alto, "Puoi ancora spendere" con budget mensile, obiettivo di crescita del patrimonio, soglie di liquidità (Altro → Obiettivi e soglie)
 - 1.3.1 · Cinque temi da scegliere in Altro → Impostazioni → Tema: Notte, Peonia, Bordeaux, Grafite, Carta
+- 1.3.2 · Corretto: l'aggiornamento si bloccava se mancava un file del font. Font spostati nella cartella principale, così si caricano anche dal telefono

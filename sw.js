@@ -1,9 +1,15 @@
 // Service worker: tiene l'app in cache per funzionare completamente offline.
 // Quando aggiorni i file, cambia il numero di versione qui sotto.
-const CACHE = 'tasca-v1.3.1';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './fonts/titillium-400.woff2', './fonts/titillium-600.woff2', './fonts/titillium-700.woff2', './fonts/titillium-900.woff2'];
+const CACHE = 'tasca-v1.3.2';
+// File indispensabili: se ne manca uno, l'aggiornamento non parte.
+const CORE = ['./', './index.html', './manifest.webmanifest'];
+// File utili ma non bloccanti: se mancano, l'app si aggiorna lo stesso.
+const EXTRA = ['./icon-192.png', './icon-512.png', './apple-touch-icon.png', './titillium-400.woff2', './titillium-600.woff2', './titillium-700.woff2', './titillium-900.woff2'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(async c => {
+    await c.addAll(CORE);
+    await Promise.all(EXTRA.map(u => c.add(u).catch(() => {})));
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

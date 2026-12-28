@@ -155,6 +155,7 @@ svg.donut .d-sub{font-size:11px;fill:var(--muted);font-family:'Titillium',sans-s
 .legend-x{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px}
 .legend-x i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}
 .legend-x{flex-wrap:wrap}
+.two>.fld{min-width:0}.two input[type=date]{min-width:0;width:100%;box-sizing:border-box}
 .insight{font-size:14px;margin:-2px 0 8px;line-height:1.35}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal .h{font-size:11px;color:var(--muted);text-align:center}
@@ -270,7 +271,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};
@@ -1018,6 +1019,7 @@ function viewStats() {
     h += card('Composizione', `<table class="rep">${Object.entries(NW_GROUPS).filter(([k]) => Math.abs(parts[k]) > .005).map(([k, l]) => `<tr><td>${l}</td><td class="${parts[k] < 0 ? 'neg' : ''}">${money(parts[k])}</td></tr>`).join('') || '<tr><td class="muted">Nessun dato</td><td></td></tr>'}<tr class="tot"><td>Patrimonio netto</td><td>${money(nowV)}</td></tr></table>`);
     h += `<div class="note">Include tutti i conti, anche quelli esclusi dalle statistiche, più crediti e debiti verso altre persone. Per i conti investimento conta il saldo che registri: quando cambia il valore di mercato, aggiornalo da Altro → Conti → saldo attuale. Conviene escludere quel conto dalle statistiche, così le correzioni non finiscono tra entrate e spese.</div>`;
   } else {
+    h += `<button class="btn pri block" data-a="report-pdf" style="margin-bottom:12px">Estrai report PDF</button>`;
     const inc = catBreakdown(recs, 'income', null, ids), exp = catBreakdown(recs, 'expense', null, ids);
     const tbl = (items, tot, cls) => `<table class="rep">${items.map(i => `<tr><td>${i.icon} ${esc(i.label)}</td><td>${money(i.value)}</td></tr>`).join('')}<tr class="tot"><td>Totale</td><td class="${cls}">${money(tot)}</td></tr></table>`;
     h += card('Entrate', tbl(inc, s.inc, 'pos')) + card('Uscite', tbl(exp, s.exp, 'neg'));
@@ -1072,7 +1074,7 @@ function viewMore() {
   const item = (a, icon, title, sub, v) => `<button class="list-btn" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="ic" style="background:var(--pri-soft)">${icon}</span><span class="grow"><b>${title}</b><div class="sm muted">${sub}</div></span><span class="chev">›</span></button>`;
   return `<div class="card" style="padding:2px 12px">${item('more', '🏦', 'Conti', `${S.accounts.length} conti`, 'accounts')}${item('more', '🗂️', 'Categorie', `${S.categories.filter(c => !c.parentId).length} principali, ${S.categories.filter(c => c.parentId).length} sottocategorie`, 'categories')}${item('more', '🏷️', 'Etichette', `${S.labels.length} etichette`, 'labels')}</div>
   <div class="card" style="padding:2px 12px">${item('more', '🎯', 'Obiettivi e soglie', 'Budget mensile, crescita del patrimonio, liquidità', 'goals')}</div>
-  <div class="card" style="padding:2px 12px">${item('more', '⚙️', 'Impostazioni', 'Valuta, cambi, tema, widget, PIN', 'settings')}${item('more', '💾', 'Dati e backup', 'Backup, CSV, importazione estratto conto', 'data')}${item('more', '🔒', 'Privacy', 'Come vengono conservati i dati', 'privacy')}</div>
+  <div class="card" style="padding:2px 12px">${item('more', '⚙️', 'Impostazioni', 'Valuta, cambi, tema, widget, PIN', 'settings')}${item('report-pdf', '📑', 'Estrai report', 'PDF da salvare o far analizzare')}${item('more', '💾', 'Dati e backup', 'Backup, CSV, importazione estratto conto', 'data')}${item('more', '🔒', 'Privacy', 'Come vengono conservati i dati', 'privacy')}</div>
   <p class="muted sm" style="text-align:center">${S.records.length} movimenti registrati · Tasca ${APP_VERSION}</p>`;
 }
 function viewSettings() {
@@ -1391,6 +1393,225 @@ async function shareOrDownload(name, text, mime) {
   try { const file = new File([blob], name, {type:mime}); if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:name}); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+/* ============ REPORT PDF (1.4.2) ============
+   PDF scritto a mano (Helvetica standard, nessuna libreria): funziona offline. */
+const HV_R = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const HV_B = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+const WIN = {'€':128,'‚':130,'„':132,'…':133,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'™':153,'‹':139,'›':155};
+const WIN_W = {128:556,130:222,132:333,133:1000,145:222,146:222,147:333,148:333,149:350,150:556,151:1000,153:1000,139:333,155:333};
+function pdfEnc(s) {
+  let o = '';
+  for (const ch of String(s ?? '').normalize('NFC')) {
+    const c = ch.codePointAt(0); let b = -1;
+    if (c === 0x2212) b = 45; else if (c === 0x202F || c === 0x2009 || c === 10 || c === 13 || c === 9) b = 32;
+    else if (WIN[ch]) b = WIN[ch]; else if (c >= 32 && c < 127) b = c; else if (c >= 160 && c <= 255) b = c;
+    else { const base = ch.normalize('NFD')[0]; if (base !== ch && base.charCodeAt(0) < 127) b = base.charCodeAt(0); }
+    if (b >= 0) o += String.fromCharCode(b);
+  }
+  return o.replace(/^ +/, '');
+}
+function pdfW(e, size, bold) {
+  const T = bold ? HV_B : HV_R; let w = 0;
+  for (let i = 0; i < e.length; i++) {
+    const b = e.charCodeAt(i);
+    if (b >= 32 && b < 127) w += T[b - 32];
+    else if (WIN_W[b]) w += WIN_W[b];
+    else if (b >= 192) { const base = e[i].normalize('NFD')[0].charCodeAt(0); w += base >= 32 && base < 127 ? T[base - 32] : 556; }
+    else w += 333;
+  }
+  return w * size / 1000;
+}
+const pdfStr = e => e.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+const pm = (v, sign) => new Intl.NumberFormat('it-IT', {style:'currency', currency:S.settings.base, signDisplay:sign ? 'exceptZero' : 'auto'}).format(round2(v) || 0);
+const pint = v => new Intl.NumberFormat('it-IT', {maximumFractionDigits:0}).format(Math.round(v));
+const ppct = (v, sign) => (sign && v > 0 ? '+' : '') + (Math.round(v * 10) / 10).toString().replace('.', ',') + '%';
+const pdelta = (cur, prev) => prev == null || Math.abs(prev) < .005 ? (cur > .005 ? 'nuova' : '—') : ppct((cur - prev) / Math.abs(prev) * 100, true);
+
+function buildReportPdf(p, withList) {
+  const range = getRange(p); if (p.label) range.label = p.label;
+  const W = 595, H = 842, M = 40, CW = W - 2 * M, BOTTOM = H - M - 16;
+  const C = {text:'#14161f', muted:'#5b6072', faint:'#9aa0b0', line:'#e3e6ee', soft:'#eef0f5', pri:'#4f5fd9', inc:'#1f7a4a', exp:'#d62828', warn:'#b07400'};
+  const pages = []; let ops = null, y = M;
+  const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+  const P = v => (H - v).toFixed(2);
+  const newPage = () => { pages.push(ops = []); y = M; };
+  newPage();
+  const need = h => { if (y + h > BOTTOM) newPage(); };
+  const text = (s, x, yy, size = 10, o = {}) => { const e = pdfEnc(s); if (!e) return; let xx = x; if (o.a === 'r') xx -= pdfW(e, size, o.b); else if (o.a === 'c') xx -= pdfW(e, size, o.b) / 2; ops.push(`BT ${rgb(o.c || C.text)} rg /${o.b ? 'F2' : 'F1'} ${size} Tf ${xx.toFixed(2)} ${P(yy)} Td (${pdfStr(e)}) Tj ET`); };
+  const rect = (x, yy, w, h, c) => { if (!(w > 0 && h > 0)) return; ops.push(`${rgb(c)} rg ${x.toFixed(2)} ${P(yy + h)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); };
+  const line = (x1, y1, x2, y2, c = C.line, w = .6, dash) => ops.push(`${rgb(c)} RG ${w} w ${dash ? '[3 3] 0 d' : '[] 0 d'} ${x1.toFixed(2)} ${P(y1)} m ${x2.toFixed(2)} ${P(y2)} l S`);
+  const fit = (s, w, size, b) => { s = String(s ?? ''); if (pdfW(pdfEnc(s), size, b) <= w) return s; while (s.length > 1 && pdfW(pdfEnc(s + '…'), size, b) > w) s = s.slice(0, -1); return s.trimEnd() + '…'; };
+  const wrap = (s, w, size, b) => { const out = []; let cur = ''; for (const word of String(s).split(/\s+/)) { const t = cur ? cur + ' ' + word : word; if (pdfW(pdfEnc(t), size, b) > w && cur) { out.push(cur); cur = word; } else cur = t; } if (cur) out.push(cur); return out; };
+  const h1 = s => { need(80); y += 10; text(s, M, y + 14, 14, {b:1}); y += 21; line(M, y, W - M, y, C.text, .8); y += 10; };
+  const sub = s => { need(64); y += 2; text(s, M, y + 10, 10.5, {b:1, c:C.pri}); y += 17; };
+  const para = (s, size = 9.5, c = C.muted) => { for (const l of wrap(s, CW, size)) { need(size + 4); text(l, M, y + size, size, {c}); y += size + 4; } y += 4; };
+  const kv = (pairs) => { for (const [k, v, c] of pairs) { need(16); text(k, M, y + 10, 9.5, {c:C.muted}); text(v, W - M, y + 10, 9.5, {b:1, c:c || C.text, a:'r'}); y += 14; line(M, y, W - M, y, C.line, .4); y += 2; } y += 6; };
+  const table = (cols, rows, fs = 9) => {
+    const rh = fs + 7, ws = cols.map(c => c.w * CW), xs = []; let a = M; ws.forEach(w => { xs.push(a); a += w; });
+    const head = () => { need(rh * 2); cols.forEach((c, i) => text(c.t, c.a === 'r' ? xs[i] + ws[i] - 4 : xs[i] + 4, y + fs + 2, fs - .5, {b:1, c:C.muted, a:c.a})); y += rh; line(M, y, W - M, y, C.faint, .6); };
+    head();
+    for (const r of rows) {
+      if (y + rh > BOTTOM) { newPage(); head(); }
+      if (r.tot) line(M, y, W - M, y, C.text, .8);
+      r.cells.forEach((cell, i) => {
+        if (cell == null) return; if (typeof cell !== 'object') cell = {t:cell};
+        if (cell.bar != null) { const bw = ws[i] - 8; rect(xs[i] + 4, y + rh / 2 - 2.5, bw, 5, C.soft); rect(xs[i] + 4, y + rh / 2 - 2.5, bw * Math.max(0, Math.min(1, cell.bar)), 5, cell.c || C.pri); return; }
+        const right = cols[i].a === 'r', pad = !right && r.sub && i === 0 ? 16 : 4, b = cell.b || r.tot;
+        text(fit(cell.t, ws[i] - pad - 4, fs, b), right ? xs[i] + ws[i] - 4 : xs[i] + pad, y + fs + 2, fs, {b, c:cell.c || (r.sub ? C.muted : C.text), a:right ? 'r' : ''});
+      });
+      y += rh; if (!r.tot) line(M, y, W - M, y, C.line, .4);
+    }
+    y += 10;
+  };
+  const legend = items => { let x = M; for (const [l, c] of items) { rect(x, y + 2, 8, 8, c); text(l, x + 12, y + 9.5, 8, {c:C.muted}); x += 22 + pdfW(pdfEnc(l), 8); } y += 18; };
+  const grid = (top, ch, mx, x0) => { for (let k = 0; k <= 4; k++) { const yy = top + ch - ch * k / 4; line(x0, yy, W - M, yy, C.line, .4); text(pint(mx * k / 4), x0 - 4, yy + 3, 7, {a:'r', c:C.faint}); } };
+  const ioChart = rows => {
+    const ch = 120, x0 = M + 40; need(ch + 40); const top = y + 6, base = top + ch, mx = Math.max(1, ...rows.flatMap(r => [r.inc, r.exp])) * 1.05;
+    grid(top, ch, mx, x0);
+    const gw = (W - M - x0) / rows.length, bw = Math.max(1.5, Math.min(13, gw * .36)), step = Math.ceil(rows.length / 14);
+    rows.forEach((r, i) => { const cx = x0 + gw * i + gw / 2, hi = r.inc / mx * ch, he = r.exp / mx * ch; rect(cx - bw - .8, base - hi, bw, hi, C.inc); rect(cx + .8, base - he, bw, he, C.exp); if (i % step === 0) text(r.label, cx, base + 10, 7, {a:'c', c:C.muted}); });
+    y = base + 16; legend([['Entrate', C.inc], ['Uscite', C.exp]]);
+  };
+  const vbars = (rows, color, fmtV) => {
+    const ch = 90, x0 = M + 40; need(ch + 34); const top = y + 14, base = top + ch, mx = Math.max(1, ...rows.map(r => r.v)) * 1.05;
+    grid(top, ch, mx, x0);
+    const gw = (W - M - x0) / rows.length, bw = Math.min(34, gw * .55);
+    rows.forEach((r, i) => { const cx = x0 + gw * i + gw / 2, h = r.v / mx * ch; rect(cx - bw / 2, base - h, bw, h, r.c || color); if (r.v > 0) text(fmtV(r.v), cx, base - h - 3, 7, {a:'c', c:C.text}); text(r.label, cx, base + 10, 7.5, {a:'c', c:C.muted}); });
+    y = base + 20;
+  };
+
+  /* ---- dati ---- */
+  const ids = statsIds(), t1 = addDays(today(), 1), st = S.settings;
+  const recs = recordsIn(range, ids), s = sums(recs, ids);
+  const pr = prevRangeOf(p, range), prs = pr ? sums(recordsIn(pr, ids), ids) : null;
+  const effEnd = range.end > t1 && range.start < t1 ? t1 : range.end, days = Math.max(1, Math.round((effEnd - range.start) / 864e5));
+  const isSal = id => { const c = cat(id); return !!c && (/stipend/i.test(c.name) || (c.parentId && /stipend/i.test(cat(c.parentId)?.name || ''))); };
+  const sal = +st.salary || 0, budget = +st.monthlyBudget || 0;
+
+  /* ---- copertina ---- */
+  rect(M, y, CW, 70, C.soft);
+  text('TASCA', M + 14, y + 22, 9, {b:1, c:C.pri});
+  text('Report finanziario', M + 14, y + 42, 18, {b:1});
+  text(`${range.label} · ${fmtD(range.start)} – ${fmtD(addDays(range.end, -1))} ${addDays(range.end, -1).getFullYear()}`, M + 14, y + 58, 9.5, {c:C.muted});
+  text(`Creato il ${new Date().toLocaleDateString('it-IT', {day:'numeric', month:'long', year:'numeric'})}`, W - M - 14, y + 22, 8, {c:C.muted, a:'r'});
+  y += 84;
+  const kp = [['Entrate', pm(s.inc), C.inc, prs && pdelta(s.inc, prs.inc)], ['Uscite', pm(s.exp), C.exp, prs && pdelta(s.exp, prs.exp)], ['Risparmio netto', pm(s.net, true), s.net < 0 ? C.exp : C.inc, s.inc > 0 ? ppct(s.net / s.inc * 100) + ' delle entrate' : ''], ['Spesa media / giorno', pm(s.exp / days), C.text, `${recs.filter(r => r.type !== 'transfer').length} movimenti`]];
+  const bw4 = (CW - 18) / 4;
+  kp.forEach(([l, v, c, d], i) => { const x = M + i * (bw4 + 6); rect(x, y, bw4, 54, C.soft); text(l, x + 8, y + 14, 8, {c:C.muted}); text(fit(v, bw4 - 14, 13, 1), x + 8, y + 32, 13, {b:1, c}); if (d) text(fit(i < 2 ? d + ' vs periodo prec.' : d, bw4 - 14, 7.5), x + 8, y + 46, 7.5, {c:C.muted}); });
+  y += 66;
+  if (pr) para(`Il periodo precedente usato per i confronti è ${pr.label}: entrate ${pm(prs.inc)}, uscite ${pm(prs.exp)}, netto ${pm(prs.net, true)}.`, 8.5);
+
+  /* ---- budget e risparmio ---- */
+  h1('Budget e risparmio');
+  kv([['Stipendio netto mensile (base di calcolo)', sal ? pm(sal) : 'non impostato'], ['Obiettivo di risparmio', `${st.budgetSavePct}% dello stipendio`], ['Budget mensile di spesa', budget ? pm(budget) : 'non impostato']]);
+  const months = []; for (let d = new Date(range.start.getFullYear(), range.start.getMonth(), 1); d < range.end && d < t1; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
+  if (months.length) {
+    const rows = months.map(d => { const m = {start:d < range.start ? range.start : d, end:new Date(d.getFullYear(), d.getMonth() + 1, 1)}; if (m.end > range.end) m.end = range.end; const rr = recordsIn(m, ids), ss = sums(rr, ids); const got = rr.filter(r => r.type === 'income' && ids.includes(r.accountId) && isSal(r.categoryId)).reduce((a, r) => a + recBase(r), 0); const base = sal || got; const rate = base ? (base - ss.exp) / base * 100 : null; const live = m.end > today() && m.start <= today();
+      return {cells:[d.toLocaleDateString('it-IT', {month:'long', year:'numeric'}) + (live ? ' (in corso)' : ''), {t:pm(ss.inc), c:C.inc}, {t:pm(ss.exp), c:C.exp}, {t:pm(ss.net, true), c:ss.net < 0 ? C.exp : C.inc}, budget ? {t:pm(budget - ss.exp, true), c:ss.exp > budget ? C.exp : C.inc} : '—', rate == null ? '—' : {t:ppct(rate), c:rate >= st.budgetSavePct ? C.inc : C.exp}]}; });
+    table([{t:'Mese', w:.25}, {t:'Entrate', w:.15, a:'r'}, {t:'Uscite', w:.15, a:'r'}, {t:'Netto', w:.15, a:'r'}, {t:'Margine budget', w:.15, a:'r'}, {t:'Risparmio stip.', w:.15, a:'r'}], rows);
+    para(`"Margine budget" è il budget mensile meno le uscite del mese (negativo = sforato). "Risparmio stip." è (stipendio − uscite) / stipendio; obiettivo ${st.budgetSavePct}%.`, 8);
+  }
+
+  /* ---- andamento ---- */
+  const bs = buckets({start:range.start, end:effEnd});
+  if (bs.length > 1) { h1('Andamento entrate e uscite'); ioChart(bs.map(b => { const ss = sums(recs.filter(r => { const d = parseDate(r.date); return d >= b.start && d < b.end; }), ids); return {label:b.label, inc:ss.inc, exp:ss.exp}; })); }
+
+  /* ---- categorie ---- */
+  const catTable = (type, color) => {
+    const items = catBreakdown(recs, type, null, ids), tot = items.reduce((a, x) => a + x.value, 0);
+    if (!items.length) { para('Nessun movimento nel periodo.'); return; }
+    const prevMap = pr ? new Map(catBreakdown(recordsIn(pr, ids), type, null, ids).map(x => [x.id, x.value])) : null;
+    const rows = [];
+    for (const it of items) {
+      const pv = prevMap ? prevMap.get(it.id) || 0 : null;
+      rows.push({cells:[{t:it.label, b:1}, pm(it.value), ppct(it.value / tot * 100), pv == null ? '—' : pm(pv), pv == null ? '—' : {t:pdelta(it.value, pv), c:Math.abs(it.value - pv) < .005 ? C.muted : (it.value > pv) === (type === 'expense') ? C.exp : C.inc}, {bar:it.value / items[0].value, c:color}]});
+      const subs = catBreakdown(recs, type, it.id, ids);
+      if (subs.length > 1) for (const sc of subs) rows.push({sub:1, cells:[sc.label, pm(sc.value), ppct(sc.value / tot * 100), null, null, null]});
+    }
+    rows.push({tot:1, cells:['Totale', pm(tot), '100%', prevMap ? pm([...prevMap.values()].reduce((a, b) => a + b, 0)) : '—', '', null]});
+    table([{t:'Categoria', w:.31}, {t:'Importo', w:.15, a:'r'}, {t:'% totale', w:.1, a:'r'}, {t:'Periodo prec.', w:.15, a:'r'}, {t:'Variaz.', w:.1, a:'r'}, {t:'', w:.19}], rows);
+  };
+  h1('Spese per categoria'); catTable('expense', C.exp);
+  h1('Entrate per categoria'); catTable('income', C.inc);
+
+  /* ---- abitudini ---- */
+  h1('Abitudini di spesa');
+  const dv = dailyExp({start:range.start, end:effEnd}, ids), ws = st.weekStart ?? 1, wt = Array(7).fill(0), wc = Array(7).fill(0);
+  dv.forEach((x, i) => { const wd = addDays(range.start, i).getDay(); wt[wd] += x; wc[wd]++; });
+  const wavg = wt.map((x, i) => wc[i] ? x / wc[i] : 0), wn = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'], wmx = Math.max(...wavg);
+  sub('Spesa media per giorno della settimana');
+  vbars([0, 1, 2, 3, 4, 5, 6].map(i => (i + ws) % 7).map(i => ({label:wn[i], v:wavg[i], c:wavg[i] === wmx && wmx > 0 ? C.exp : '#c9cdd8'})), C.exp, v => pint(v));
+  const zero = dv.filter(x => x <= 0).length;
+  para(`Giorni nel periodo: ${dv.length}. Giorni senza spese: ${zero} (${ppct(zero / Math.max(1, dv.length) * 100)}). Spesa media nei giorni con spese: ${pm(s.exp / Math.max(1, dv.length - zero))}.`, 8.5);
+  const big = recs.filter(r => r.type === 'expense' && ids.includes(r.accountId)).sort((a, b) => recBase(b) - recBase(a)).slice(0, 10);
+  if (big.length) { sub('Le 10 spese più alte'); table([{t:'Data', w:.13}, {t:'Categoria', w:.3}, {t:'Descrizione', w:.39}, {t:'Importo', w:.18, a:'r'}], big.map(r => { const c = cat(r.categoryId), tc = topCat(c); return {cells:[fmtD(parseDate(r.date)), c ? (c.parentId ? tc.name + ' › ' + c.name : c.name) : '—', [r.payee, r.note].filter(Boolean).join(' · ') || '—', {t:pm(recBase(r)), c:C.exp}]}; })); }
+
+  /* ---- patrimonio ---- */
+  h1('Patrimonio');
+  const endT = range.end >= t1 ? undefined : range.end, nwEnd = netWorth(endT), nwStart = netWorth(range.start), parts = netWorthParts(endT), partsS = netWorthParts(range.start);
+  table([{t:'Voce', w:.4}, {t:'Inizio periodo', w:.2, a:'r'}, {t:endT ? 'Fine periodo' : 'Oggi', w:.2, a:'r'}, {t:'Variazione', w:.2, a:'r'}],
+    Object.entries(NW_GROUPS).filter(([k]) => Math.abs(parts[k]) > .005 || Math.abs(partsS[k]) > .005).map(([k, l]) => ({cells:[l, pm(partsS[k]), pm(parts[k]), {t:pm(parts[k] - partsS[k], true), c:parts[k] >= partsS[k] ? C.inc : C.exp}]})).concat([{tot:1, cells:['Patrimonio netto', pm(nwStart), pm(nwEnd), {t:pm(nwEnd - nwStart, true), c:nwEnd >= nwStart ? C.inc : C.exp}]}]));
+  const yearAgo = netWorth(addDays(today(), -365)), liq = liquidity(), lv = liqLevel(liq);
+  const nwp = [];
+  if (yearAgo > .005) { const yoy = (netWorth() - yearAgo) / yearAgo * 100; nwp.push(['Crescita del patrimonio negli ultimi 12 mesi', `${ppct(yoy, true)} (obiettivo +${st.nwGrowth}%)`, yoy >= st.nwGrowth ? C.inc : C.exp]); }
+  nwp.push(['Liquidità oggi (contanti, conti, prepagate, risparmio)', pm(liq), lv === 'ok' ? C.inc : lv === 'warn' ? C.warn : C.exp], ['Soglia di attenzione / soglia critica', `${pm(st.liqWarn)} / ${pm(st.liqCrit)}`], ['Stato liquidità', lv === 'ok' ? 'sopra le soglie' : lv === 'warn' ? 'sotto la soglia di attenzione' : 'sotto la soglia critica', lv === 'ok' ? C.inc : lv === 'warn' ? C.warn : C.exp]);
+  kv(nwp);
+  sub('Conti');
+  table([{t:'Conto', w:.4}, {t:'Tipo', w:.3}, {t:'Saldo', w:.3, a:'r'}], S.accounts.filter(a => !a.archived).map(a => ({cells:[a.name + (a.excludeStats ? ' (fuori statistiche)' : ''), ACC_TYPES[a.type]?.l || a.type, {t:pm(toBase(accountBalance(a, endT), a.currency)), c:accountBalance(a, endT) < 0 ? C.exp : C.text}]})));
+
+  /* ---- obiettivi ---- */
+  if (S.goals.length) {
+    h1('Obiettivi di risparmio');
+    table([{t:'Obiettivo', w:.22}, {t:'Raggiunto', w:.2, a:'r'}, {t:'%', w:.08, a:'r'}, {t:'Risparmio/mese', w:.16, a:'r'}, {t:'Necessario/mese', w:.17, a:'r'}, {t:'Arrivo stimato', w:.17, a:'r'}],
+      S.goals.map(g => { const gs = goalStats(g); return {cells:[g.name + (gs.a ? ' · ' + gs.a.name : ''), `${pint(gs.saved)} / ${pint(gs.target)}`, ppct(Math.min(1, gs.pct) * 100), gs.monthly == null ? '—' : pm(gs.monthly), gs.needed == null ? '—' : (gs.late ? 'scaduto' : pm(gs.needed) + (g.deadline ? ' (' + parseDate(g.deadline).toLocaleDateString('it-IT', {month:'2-digit', year:'2-digit'}) + ')' : '')), gs.eta ? gs.eta.toLocaleDateString('it-IT', {month:'short', year:'numeric'}) : '—']}; }));
+  }
+
+  /* ---- movimenti ---- */
+  if (withList) {
+    h1('Elenco dei movimenti');
+    const all = recordsIn(range, ids).slice().sort((a, b) => a.date.localeCompare(b.date));
+    table([{t:'Data', w:.1}, {t:'Tipo', w:.1}, {t:'Categoria', w:.25}, {t:'Conto', w:.15}, {t:'Descrizione', w:.24}, {t:'Importo', w:.16, a:'r'}],
+      all.map(r => { const c = cat(r.categoryId), tc = topCat(c), v = toBase(r.amount, accCur(r.accountId)); return {cells:[parseDate(r.date).toLocaleDateString('it-IT', {day:'2-digit', month:'2-digit', year:'2-digit'}), TYPE_LBL[r.type], r.type === 'transfer' ? '→ ' + (acc(r.toAccountId)?.name || '—') : c ? (c.parentId ? tc.name + ' › ' + c.name : c.name) : '—', acc(r.accountId)?.name || '—', [r.payee, r.note].filter(Boolean).join(' · '), {t:r.type === 'expense' ? pm(-v) : r.type === 'income' ? pm(v, true) : pm(v), c:r.type === 'expense' ? C.exp : r.type === 'income' ? C.inc : C.muted}]}; }), 8);
+  }
+
+  /* ---- note ---- */
+  h1('Come leggere questo report');
+  para(`Valuta: ${st.base}; gli importi in altre valute sono convertiti con i cambi impostati nell'app. Entrate, uscite, categorie e abitudini considerano solo i conti inclusi nelle statistiche (${S.accounts.filter(a => !a.excludeStats).map(a => a.name).join(', ')}). I trasferimenti tra conti non sono né entrate né uscite. Il patrimonio netto comprende tutti i conti, anche quelli esclusi dalle statistiche, più crediti e meno debiti verso altre persone; per gli investimenti vale il saldo registrato manualmente. Se il periodo è in corso, i confronti con il periodo precedente usano lo stesso numero di giorni. Il report è stato generato da Tasca ${APP_VERSION} sul dispositivo dell'utente.`, 9);
+
+  /* ---- piè di pagina e file ---- */
+  const N = pages.length;
+  pages.forEach((pg, i) => { ops = pg; line(M, H - M + 4, W - M, H - M + 4, C.line, .5); text(`Tasca · Report ${range.label}`, M, H - M + 16, 7.5, {c:C.faint}); text(`Pagina ${i + 1} di ${N}`, W - M, H - M + 16, 7.5, {c:C.faint, a:'r'}); });
+  const objs = ['', '<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${pages.map((_, i) => `${5 + 2 * i} 0 R`).join(' ')}] /Count ${N} >>`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+  pages.forEach((pg, i) => { const c = pg.join('\n'); objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + 2 * i} 0 R >>`, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`); });
+  objs.push(`<< /Title (${pdfStr(pdfEnc('Tasca · Report ' + range.label))}) /Producer (Tasca ${APP_VERSION}) >>`);
+  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const off = [];
+  for (let i = 1; i < objs.length; i++) { off[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
+  const xref = out.length;
+  out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + off.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length} /Root 1 0 R /Info ${objs.length - 1} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return {bytes, label:range.label, pages:N};
+}
+function reportPeriod(v, from, to) {
+  const t = today(), ms = o => new Date(t.getFullYear(), t.getMonth() + o, 1);
+  if (v === 'm0') return {mode:'month', offset:0}; if (v === 'm1') return {mode:'month', offset:-1};
+  if (v === 'q') { const a = ms(-3), b = addDays(ms(0), -1); return {mode:'custom', from:ymd(a), to:ymd(b), label:`Ultimi 3 mesi (${a.toLocaleDateString('it-IT', {month:'short'}).replace('.', '')} – ${b.toLocaleDateString('it-IT', {month:'short', year:'numeric'}).replace('.', '')})`}; }
+  if (v === 'y0') return {mode:'year', offset:0}; if (v === 'y1') return {mode:'year', offset:-1};
+  if (v === '365d') return {mode:'365d', offset:0};
+  return {mode:'custom', from, to};
+}
+function reportSheet() {
+  const t = today();
+  openSheet({title:'Estrai report', saveLabel:'Crea PDF', body:`<div class="note">Tasca crea un PDF con riepilogo, budget, categorie, abitudini di spesa, patrimonio, obiettivi e, se vuoi, l'elenco dei movimenti. Puoi salvarlo in File o caricarlo in un'app come Claude per fartelo analizzare. Il PDF mostra sempre gli importi, anche se in app sono nascosti.</div>
+  <label class="fld"><span>Periodo</span><select name="per">${opt('m0', 'Questo mese')}${opt('m1', 'Mese scorso')}${opt('q', 'Ultimi 3 mesi completi')}${opt('y0', "Quest'anno")}${opt('365d', 'Ultimi 12 mesi')}${opt('y1', 'Anno scorso')}${opt('custom', 'Personalizzato')}</select></label>
+  <div class="two" data-custom hidden><label class="fld"><span>Dal</span><input type="date" name="from" value="${ymd(new Date(t.getFullYear(), t.getMonth(), 1))}"></label><label class="fld"><span>Al</span><input type="date" name="to" value="${ymd(t)}"></label></div>
+  <label class="fld chk"><input type="checkbox" name="list" checked><span>Includi l'elenco di tutti i movimenti</span></label>`,
+  onMount(form) { form.elements.per.onchange = () => { form.querySelector('[data-custom]').hidden = form.elements.per.value !== 'custom'; }; },
+  save(form) {
+    const f = form.elements; if (f.per.value === 'custom' && (!f.from.value || !f.to.value || f.from.value > f.to.value)) { toast('Controlla le date del periodo'); return false; }
+    try { const r = buildReportPdf(reportPeriod(f.per.value, f.from.value, f.to.value), f.list.checked); const slug = r.label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); shareOrDownload(`tasca-report-${slug}.pdf`, r.bytes, 'application/pdf'); }
+    catch (e) { console.error(e); toast('Errore nella creazione del report'); return false; }
+  }});
+}
 function exportJSON() { shareOrDownload(`tasca-backup-${ymd(today())}.json`, JSON.stringify({app:'tasca', version:APP_VERSION, exported:new Date().toISOString(), data:S}, null, 1), 'application/json'); }
 function csvCell(v) { v = String(v ?? ''); return /[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }
 function exportCSV() {
@@ -1552,6 +1773,7 @@ const A = {
   'pin-off': async () => { if (!confirm('Disattivare il PIN? I dati non saranno più cifrati e anche Face ID verrà disattivato.')) return; Lock.clear(); await DB.del('pinwrap'); await DB.del('biowrap'); try { localStorage.removeItem('tasca-pinlen'); } catch (e) {} UI.bioOn = false; await flush(); render(); toast('PIN disattivato'); },
   'bio-on': async () => { try { await Bio.enroll(); UI.bioOn = true; render(); toast('Face ID attivato'); } catch (e) { if (e.name !== 'NotAllowedError') toast(e.message || 'Face ID non disponibile'); } },
   'bio-off': async () => { if (!confirm('Disattivare Face ID? Resterà lo sblocco con PIN.')) return; await DB.del('biowrap'); UI.bioOn = false; render(); toast('Face ID disattivato'); },
+  'report-pdf': () => reportSheet(),
   'export-json': () => exportJSON(), 'export-csv': () => exportCSV(),
   wipe: async () => { if (!confirm('Cancellare TUTTI i dati? L\'operazione è irreversibile.')) return; if (prompt('Scrivi CANCELLA per confermare') !== 'CANCELLA') return; S = defaultState(); Lock.clear(); await DB.del('pinwrap'); await DB.del('biowrap'); UI.bioOn = false; await flush(); UI.tab = 'home'; UI.more = null; render(); toast('Dati cancellati'); }
 };

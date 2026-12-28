@@ -49,3 +49,5 @@ L'app si aggiorna alla seconda apertura con connessione. I dati non vengono tocc
 - 1.3.2 · Corretto: l'aggiornamento si bloccava se mancava un file del font. Font spostati nella cartella principale, così si caricano anche dal telefono
 - 1.3.3 · Occhio per nascondere gli importi, barra di stato del colore del tema, patrimonio netto in cima alla Home senza schede finte dietro
 - 1.3.4 · Schermata del PIN con il colore del tema, pallini uguali alla lunghezza del PIN e sblocco automatico all'ultima cifra
+- 1.4.0 · Budget calcolato sullo stipendio (percentuale e cifra collegate), Piani mostra solo gli Obiettivi (gli altri si riattivano in Impostazioni), obiettivi collegati a un conto con risparmio mensile reale, ritmo ottimale e data stimata
+- 1.4.1 · Rosso delle spese più rosso in tutti i temi; in Analisi nuovi grafici: ritmo di spesa con previsione a fine mese, calendario delle spese (tocca un giorno per i movimenti), giorni della settimana, categorie mese per mese, spesa media al giorno, quanto risparmi dello stipendio, composizione del patrimonio nel tempo

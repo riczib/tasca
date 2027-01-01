@@ -155,6 +155,17 @@ svg.donut .d-sub{font-size:11px;fill:var(--muted);font-family:'Titillium',sans-s
 .legend-x{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px}
 .legend-x i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}
 .legend-x{flex-wrap:wrap}
+.nwg{display:flex;flex-direction:column;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--nw-line)}
+.nwg-bar,.gl-bar{position:relative;display:block;height:7px;border-radius:4px;background:rgba(127,127,127,.24)}
+.nwg-bar>span,.gl-bar>span{display:block;height:100%;border-radius:4px;background:var(--pri);max-width:100%}
+.nwg-bar i{position:absolute;top:-3px;width:2px;height:13px;border-radius:1px;background:currentColor}
+.warnc{color:var(--warn)}
+.gl{display:flex;flex-direction:column;gap:6px;width:100%;padding:11px 0;border-bottom:1px solid var(--line);text-align:left}
+.gl:last-child{border-bottom:0}
+.gl-t{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.gl-bar{height:5px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;margin:18px 4px 8px;font-size:13px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+.tappe{width:100%;border-collapse:collapse;font-size:13px}.tappe td{padding:6px 0;border-bottom:1px solid var(--line)}.tappe td:last-child{text-align:right}.tappe tr.cur td{font-weight:700}
 .two>.fld{min-width:0}.two input[type=date]{min-width:0;width:100%;box-sizing:border-box}
 .insight{font-size:14px;margin:-2px 0 8px;line-height:1.35}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -260,8 +271,8 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
   <nav class="pills" id="pills">
     <button data-a="tab" data-v="home">Oggi</button>
     <button data-a="tab" data-v="records">Movimenti</button>
+    <button data-a="tab" data-v="plan">Patrimonio</button>
     <button data-a="tab" data-v="stats">Analisi</button>
-    <button data-a="tab" data-v="plan">Piani</button>
   </nav>
   <main id="view"></main>
   <button class="fab" data-a="add-record" aria-label="Nuovo movimento"><svg viewBox="0 0 26 26"><path d="M13 5v16M5 13h16"/></svg></button>
@@ -271,7 +282,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.5.0';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};
@@ -419,7 +430,7 @@ function defaultCategories() {
 function defaultState() {
   return {
     v:1,
-    settings:{base:'EUR', rates:{...DEFAULT_RATES}, theme:'notte', weekStart:1, widgets:Object.keys(WIDGET_DEFS).map(id => ({id, on:true})), defaultPay:'debit', monthlyBudget:null, salary:null, showPlanExtras:false, budgetSavePct:20, nwGrowth:20, liqWarn:5000, liqCrit:3000},
+    settings:{base:'EUR', rates:{...DEFAULT_RATES}, theme:'notte', weekStart:1, widgets:Object.keys(WIDGET_DEFS).map(id => ({id, on:id !== 'goals'})), m150:true, defaultPay:'debit', monthlyBudget:null, salary:null, showPlanExtras:false, budgetSavePct:20, nwGrowth:20, liqWarn:5000, liqCrit:3000},
     accounts:[
       {id:uid(), name:'Contanti', type:'cash', currency:'EUR', initial:0, color:'#2f9e44', archived:false, excludeStats:false},
       {id:uid(), name:'Conto corrente', type:'bank', currency:'EUR', initial:0, color:'#3b5bdb', archived:false, excludeStats:false}
@@ -434,6 +445,7 @@ function migrate(s) {
   const ids = s.settings.widgets.map(w => w.id);
   Object.keys(WIDGET_DEFS).forEach(id => { if (!ids.includes(id)) s.settings.widgets.push({id, on:true}); });
   s.settings.widgets = s.settings.widgets.filter(w => WIDGET_DEFS[w.id]);
+  if (!s.settings.m150) { const gw = s.settings.widgets.find(w => w.id === 'goals'); if (gw) gw.on = false; s.settings.m150 = true; }
   ['accounts', 'categories', 'labels', 'records', 'budgets', 'goals', 'planned', 'debts'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   if (!s.categories.length) s.categories = defaultCategories();
   if (!s.categories.find(c => c.sys === 'other')) s.categories.push({id:uid(), name:'Altro', icon:'❓', color:'#868e96', nature:'both', parentId:null, sys:'other'});
@@ -837,7 +849,7 @@ function goalStats(g) {
   return {a, saved, target, remaining, pct, monthly, needed, late, eta};
 }
 const fmtMY = d => d.toLocaleDateString('it-IT', {month:'long', year:'numeric'});
-function goalCard(g) {
+function goalCard(g, compact) {
   const s = goalStats(g), done = s.target > 0 && s.remaining <= .005, L = [];
   const line = (l, v, cls) => `<div class="row-sb" style="padding:3px 0"><span class="muted">${l}</span><b class="${cls || ''}">${v}</b></div>`;
   if (done) L.push('<div class="pos b" style="padding:3px 0">🎉 Obiettivo raggiunto</div>');
@@ -848,7 +860,76 @@ function goalCard(g) {
     else if (s.monthly != null && s.monthly <= .5) L.push(`<div class="sm muted" style="padding:3px 0">${s.a ? 'Negli ultimi 3 mesi il saldo del conto non è cresciuto' : 'Nessun versamento negli ultimi 3 mesi'}</div>`);
     if (s.monthly == null && s.needed == null) L.push('<div class="sm muted" style="padding:3px 0">Aggiungi una data per sapere quanto mettere da parte ogni mese</div>');
   }
+  if (compact) return `<div class="sm" style="padding:0 0 12px">${L.join('')}<div class="row" style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="btn sm" data-a="edit-goal" data-id="${g.id}">Modifica</button>${s.a || done ? '' : `<button class="btn sm" data-a="goal-add" data-id="${g.id}">+ Versa</button>`}</div></div>`;
   return `<div style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:12px;flex-wrap:nowrap"><span class="ic" style="background:${g.color}22">${esc(g.icon || '🎯')}</span><div class="rec-main" data-a="edit-goal" data-id="${g.id}"><div class="rec-t">${esc(g.name)}</div><div class="rec-s">${money(s.saved)} di ${money(s.target)}${s.a ? ' · ' + esc(s.a.name) : ''}</div></div><b style="font-size:22px">${Math.floor(Math.min(1, Math.max(0, s.pct)) * 100)}%</b></div><div class="prog"><div class="track"><span style="width:${(Math.min(1, Math.max(0, s.pct)) * 100).toFixed(1)}%;background:${g.color}"></span></div></div><div class="sm">${L.join('')}</div>${s.a || done ? '' : `<div style="text-align:right;margin-top:6px"><button class="btn sm" data-a="goal-add" data-id="${g.id}">+ Versa</button></div>`}</div>`;
+}
+
+
+/* Obiettivo di patrimonio (1.5.0): una cifra da raggiungere a fine anno, con tappe mensili uguali */
+const nwBaseCache = {};
+function nwGoal(d) {
+  d = d || today(); const y = d.getFullYear(), st = S.settings, start = new Date(y, 0, 1), end = new Date(y + 1, 0, 1);
+  const base = netWorth(start), custom = +st.nwTarget > 0 && +st.nwTargetYear === y;
+  const target = custom ? +st.nwTarget : round2(base * (1 + (+st.nwGrowth || 0) / 100)), gain = target - base, step = gain / 12;
+  const frac = Math.max(0, Math.min(1, (d - start) / (end - start)));
+  return {y, start, end, base, target, gain, step, custom, tappa:base + step * (d.getMonth() + 1), tappaOf:m => base + step * (m + 1), expected:base + gain * frac, pct:base > .005 ? gain / base * 100 : null, ok:target > .005 && gain > .005};
+}
+function nwTargetAt(d) { const y = addDays(d, -1).getFullYear(); if (!nwBaseCache[y] || nwBaseCache[y].t !== S.records.length + ':' + S.settings.nwTarget + ':' + S.settings.nwGrowth) nwBaseCache[y] = {g:nwGoal(new Date(y, 6, 1)), t:S.records.length + ':' + S.settings.nwTarget + ':' + S.settings.nwGrowth}; const g = nwBaseCache[y].g; return g.base + g.gain * Math.max(0, Math.min(1, (d - g.start) / (g.end - g.start))); }
+function nwProjection(until) { const now = netWorth(), rate = (now - netWorth(addDays(today(), -90))) / 90; return now + rate * Math.max(0, (until - addDays(today(), 1)) / 864e5); }
+const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function liqCard() {
+  const liq = liquidity(), lv = liqLevel(liq), st = S.settings, mx = Math.max(st.liqWarn * 4, liq * 1.15, 1), ps = v => Math.max(0, Math.min(100, v / mx * 100)).toFixed(1);
+  return card('Liquidità', `<div class="row-sb"><span style="font-size:28px;font-weight:700">${money(liq)}</span><span class="badge ${lv === 'ok' ? '' : 'warn'}" style="${lv === 'crit' ? 'background:var(--crit-soft);color:var(--neg)' : lv === 'ok' ? 'background:var(--inc-soft);color:var(--inc)' : ''}">${lv === 'ok' ? 'sopra le soglie' : lv === 'warn' ? 'attenzione' : 'critica'}</span></div><div class="liqbar" style="background:linear-gradient(90deg,var(--crit) 0 ${ps(st.liqCrit)}%,var(--warn) ${ps(st.liqCrit)}% ${ps(st.liqWarn)}%,var(--inc-soft) ${ps(st.liqWarn)}% 100%)"><i style="left:calc(${ps(liq)}% - 2px)"></i></div><div class="liqleg"><span style="left:0">0</span><span style="left:${ps(st.liqWarn)}%;transform:translateX(-50%)">${intFmt(st.liqWarn)} · ${intFmt(st.liqCrit)}</span><span style="right:0">${intFmt(mx)}</span></div>`, '<button class="link" data-a="more" data-v="goals">Soglie</button>');
+}
+function nwPathChart(g, now) {
+  const W = 320, H = 130, pt = 14, pb = 18, t = today(), m = t.getMonth();
+  const monthEnds = []; for (let i = 0; i < m; i++) monthEnds.push(netWorth(new Date(g.y, i + 1, 1)));
+  const xNow = ((t - g.start) / (g.end - g.start)) * 12, proj = nwProjection(g.end);
+  const vals = [g.base, g.target, now, proj, ...monthEnds]; let mn = Math.min(...vals), mx = Math.max(...vals); const pad = (mx - mn) * .1 || 1; mn -= pad; mx += pad;
+  const x = i => i / 12 * W, y = v => pt + (mx - v) / (mx - mn) * (H - pt - pb);
+  let svg = `<line class="grid" x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}"/><path d="${[...Array(13).keys()].map(i => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(g.base + g.step * i).toFixed(1)}`).join('')}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="6 4"/>`;
+  [...Array(12).keys()].forEach(i => svg += `<circle cx="${x(i + 1).toFixed(1)}" cy="${y(g.tappaOf(i)).toFixed(1)}" r="2" fill="var(--muted)"/>`);
+  const act = [[0, g.base], ...monthEnds.map((v, i) => [i + 1, v]), [xNow, now]];
+  svg += `<path d="M${x(xNow).toFixed(1)},${y(now).toFixed(1)}L${W},${y(proj).toFixed(1)}" stroke="var(--pri)" stroke-width="1.8" stroke-dasharray="3 4" fill="none"/>`;
+  svg += `<path d="${act.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')}" fill="none" stroke="var(--pri)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(xNow).toFixed(1)}" cy="${y(now).toFixed(1)}" r="4" fill="var(--text)"/>`;
+  svg += `<text x="${W}" y="${(y(g.target) - 5).toFixed(1)}" text-anchor="end">${esc(money(g.target))}</text><text x="0" y="${H - 4}">gen</text><text x="${W / 2}" y="${H - 4}" text-anchor="middle">giu</text><text x="${W}" y="${H - 4}" text-anchor="end">dic</text>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" aria-hidden="true">${svg}</svg><div class="legend-x"><span><i style="background:var(--muted)"></i>Tappe mensili</span><span><i style="background:var(--pri)"></i>Patrimonio reale · tratteggio = a questo ritmo</span></div>`;
+}
+function nwGoalCard() {
+  const g = nwGoal(), now = netWorth(), t = today(), m = t.getMonth(), mode = UI.nwView || 'year';
+  if (!g.ok) return `<section class="card"><div class="lbl">Obiettivo di patrimonio ${g.y}</div><div class="sm muted" style="margin:6px 0 10px">Decidi quanto patrimonio vuoi avere a fine anno: Tasca lo divide in tappe mensili uguali e ti dice se sei avanti o indietro.</div><button class="btn pri block" data-a="more" data-v="goals">Imposta l'obiettivo</button></section>`;
+  const segB = `<div class="seg" style="margin:8px 0 12px"><button data-a="nw-view" data-v="year" class="${mode === 'year' ? 'on' : ''}">Fine anno</button><button data-a="nw-view" data-v="month" class="${mode === 'month' ? 'on' : ''}">Fine mese</button></div>`;
+  const diff = now - g.expected, onTrack = `<div class="sm" style="margin-top:6px">Oggi dovresti essere a ${money(g.expected)}: <b class="${diff >= 0 ? 'pos' : 'warnc'}">${diff >= 0 ? 'sei avanti di' : 'sei indietro di'} ${money(Math.abs(diff))}</b></div>`;
+  let h;
+  if (mode === 'year') {
+    const prog = Math.max(0, Math.min(1, (now - g.base) / g.gain)), proj = nwProjection(g.end), pe = Math.max(0, Math.min(1, (g.expected - g.base) / g.gain));
+    h = `<div style="font-size:16px">Arrivare a <b>${money(g.target)}</b> entro il 31 dicembre ${g.y}</div><div class="sm muted" style="margin-top:2px">${money(g.gain, null, true)} rispetto al 1° gennaio${g.pct != null ? ` (${g.pct >= 0 ? '+' : ''}${String(round2(g.pct)).replace('.', ',')}%)` : ''} · tappe da ${money(g.step)} al mese</div>
+    <div class="row-sb sm" style="margin-top:12px"><span>${money(now)} oggi</span><b>${Math.floor(prog * 100)}% della crescita</b></div><span class="nwg-bar" style="margin-top:5px;color:var(--text)"><span style="width:${(prog * 100).toFixed(1)}%"></span><i style="left:calc(${(pe * 100).toFixed(1)}% - 1px)"></i></span>${onTrack}
+    <div class="sm" style="margin-top:2px">A questo ritmo (ultimi 3 mesi) arrivi a <b class="${proj >= g.target ? 'pos' : 'warnc'}">${money(proj)}</b></div><div style="margin-top:10px">${nwPathChart(g, now)}</div>`;
+  } else {
+    const mStart = netWorth(new Date(g.y, m, 1)), need = g.tappa - mStart, done = now - mStart, prog = need > 0 ? Math.max(0, Math.min(1, done / need)) : 1, last = new Date(g.y, m + 1, 0).getDate();
+    const proj = nwProjection(new Date(g.y, m + 1, 1));
+    const rows = [...Array(12).keys()].map(i => { const past = i < m, v = past ? netWorth(new Date(g.y, i + 1, 1)) : null, tp = g.tappaOf(i); return `<tr class="${i === m ? 'cur' : ''}"><td>${MONTHS[i]}</td><td>${money(tp)}</td><td>${past ? `<span class="${v >= tp ? 'pos' : 'neg'}">${v >= tp ? '✓' : '✗'} ${money(v)}</span>` : i === m ? `<span class="muted">in corso</span>` : ''}</td></tr>`; }).join('');
+    h = `<div style="font-size:16px">Tappa di ${MONTHS[m]}: <b>${money(g.tappa)}</b> entro il ${last}</div><div class="sm muted" style="margin-top:2px">Inizio mese ${money(mStart)} · ${now >= g.tappa ? 'tappa già raggiunta' : `mancano ${money(g.tappa - now)}`}</div>
+    <div class="row-sb sm" style="margin-top:12px"><span>${money(now)} oggi</span><b>${Math.floor(prog * 100)}%</b></div><span class="nwg-bar" style="margin-top:5px"><span style="width:${(prog * 100).toFixed(1)}%"></span></span>${onTrack}
+    <div class="sm" style="margin-top:2px">A questo ritmo a fine mese arrivi a <b class="${proj >= g.tappa ? 'pos' : 'warnc'}">${money(proj)}</b></div>
+    <table class="tappe" style="margin-top:12px">${rows}</table>`;
+  }
+  return `<section class="card"><div class="card-h"><h3>Obiettivo di patrimonio ${g.y}</h3><button class="link" data-a="more" data-v="goals">Modifica</button></div>${segB}${h}</section>`;
+}
+function goalRow(g) {
+  const s = goalStats(g), p = Math.min(1, Math.max(0, s.pct)), open = UI.goalOpen === g.id;
+  return `<div><button class="gl" data-a="goal-open" data-id="${g.id}"><span class="gl-t"><span>${esc(g.icon || '🎯')} ${esc(g.name)}</span><span class="muted">${money(s.saved)} / ${money(s.target)} · ${Math.floor(p * 100)}%</span></span><span class="gl-bar"><span style="width:${(p * 100).toFixed(1)}%;background:${g.color}"></span></span></button>${open ? goalCard(g, true) : ''}</div>`;
+}
+function viewWealth() {
+  const now = netWorth(), parts = netWorthParts();
+  let h = `<section class="card hero"><div class="muted sm">Patrimonio netto oggi</div><div class="big ${now < 0 ? 'neg' : ''}">${money(now)}</div><div class="sm muted">Liquidità <span class="liq-${liqLevel(liquidity())}">${money(liquidity())}</span></div></section>`;
+  h += nwGoalCard();
+  h += card('Composizione', `<table class="rep">${Object.entries(NW_GROUPS).filter(([k]) => Math.abs(parts[k]) > .005).map(([k, l]) => `<tr><td>${l}</td><td class="${parts[k] < 0 ? 'neg' : ''}">${money(parts[k])}</td></tr>`).join('') || '<tr><td class="muted">Nessun dato</td><td></td></tr>'}<tr class="tot"><td>Patrimonio netto</td><td>${money(now)}</td></tr></table>`, '<button class="link" data-a="goto-stats" data-v="networth">Storico</button>');
+  h += liqCard();
+  h += `<div class="sec-h"><span>Obiettivi di risparmio${S.goals.length ? ' · ' + S.goals.length : ''}</span><button class="link sm" data-a="goal-form">+ Nuovo</button></div>`;
+  h += S.goals.length ? `<div class="card" style="padding:2px 14px">${S.goals.map(goalRow).join('')}</div>` : `<div class="note">Soldi messi da parte per qualcosa di preciso (moto, viaggio, fondo emergenze). Puoi collegarli a un conto.</div>`;
+  return h;
 }
 
 /* ============ VISTE ============ */
@@ -910,10 +991,15 @@ function safeToSpend() {
   const last = addDays(m.end, -1).toLocaleDateString('it-IT', {day:'numeric', month:'short'}).replace('.', '');
   return `<section class="sts"><div class="lbl">Puoi ancora spendere · fino al ${esc(last)}</div><div class="sts-big ${left < 0 ? 'neg' : ''}">${intFmt(left)}<small> ${esc(curSym())}</small></div><div class="sts-bar"><span class="s1" style="width:${pc(spent)}%"></span><span class="s2" style="width:${pc(plan)}%"></span></div><div class="sts-leg"><span>${money(spent)} spesi</span><span>${money(plan)} previsti</span><span>di ${money(b)}</span></div></section>`;
 }
+function nwHomeGoal(now) {
+  const g = nwGoal(); if (!g.ok) return '';
+  const prog = Math.max(0, Math.min(1, (now - g.base) / g.gain)), pe = Math.max(0, Math.min(1, (g.expected - g.base) / g.gain)), diff = now - g.expected;
+  return `<span class="nwg"><span class="row-sb sm"><span>Obiettivo fine ${g.y} · ${money(g.target)}</span><b>${Math.floor(prog * 100)}%</b></span><span class="nwg-bar"><span style="width:${(prog * 100).toFixed(1)}%"></span><i style="left:calc(${(pe * 100).toFixed(1)}% - 1px)"></i></span><span class="sm"><span style="opacity:.85">Tappa di ${MONTHS[today().getMonth()]}: ${money(g.tappa)}</span> · <b class="${diff >= 0 ? 'pos' : 'warnc'}">${diff >= 0 ? 'avanti di' : 'indietro di'} ${money(Math.abs(diff))}</b></span></span>`;
+}
 function netWorthCard() {
   const now = netWorth(), ago = netWorth(addDays(today(), -29)), liq = liquidity(), lv = liqLevel(liq);
   const pct = Math.abs(ago) > .005 ? Math.round((now - ago) / Math.abs(ago) * 100) : null;
-  return `<button class="nw-stack" data-a="goto-stats" data-v="networth" aria-label="Patrimonio netto, dettagli"><span class="top"><span class="row-sb"><span class="lbl" style="color:inherit;opacity:.85">Patrimonio netto</span>${pct != null ? `<span class="sm b ${pct >= 0 ? 'pos' : 'neg'}">${pct > 0 ? '+' : ''}${pct}% nel mese</span>` : ''}</span><span style="display:flex;flex-direction:column;gap:6px"><span class="nw-val">${money(now)}</span><span class="sm liq-${lv}">Liquidità ${money(liq)}</span></span></span></button>`;
+  return `<button class="nw-stack" data-a="tab" data-v="plan" aria-label="Patrimonio netto, dettagli"><span class="top"><span class="row-sb"><span class="lbl" style="color:inherit;opacity:.85">Patrimonio netto</span>${pct != null ? `<span class="sm b ${pct >= 0 ? 'pos' : 'neg'}">${pct > 0 ? '+' : ''}${pct}% nel mese</span>` : ''}</span><span style="display:flex;flex-direction:column;gap:6px"><span class="nw-val">${money(now)}</span><span class="sm liq-${lv}">Liquidità ${money(liq)}</span></span>${nwHomeGoal(now)}</span></button>`;
 }
 function viewHome() {
   let h = liqAlert() + netWorthCard() + safeToSpend();
@@ -927,6 +1013,10 @@ function budgetNote(salary, pct, budget) {
   if (!(salary > 0)) return 'Inserisci lo stipendio: cambiando la percentuale si aggiorna la cifra da spendere, e viceversa. Rimborsi, bonus e altre entrate non entrano nel calcolo.';
   return `Su uno stipendio di <b>${money(salary)}</b> metti da parte <b>${money(salary - budget)}</b> (${String(round2(pct)).replace('.', ',')}%) e puoi spendere <b>${money(budget)}</b> al mese. Rimborsi, bonus e altre entrate non entrano nel calcolo.`;
 }
+function nwNote(target) {
+  const g = nwGoal(); target = target ?? g.target; const gain = target - g.base;
+  return `Patrimonio al 1° gennaio ${g.y}: <b>${money(g.base)}</b>. Per arrivare a <b>${money(target)}</b> servono <b>${money(gain / 12)}</b> in più ogni mese (tappe uguali). Conta tutto: liquidità, risparmi, investimenti, crediti e debiti.`;
+}
 function viewGoals() {
   const st = S.settings, liq = liquidity(), sa = salaryAvg(), sal = +st.salary || 0;
   return `<h4>Budget mensile</h4>
@@ -935,8 +1025,10 @@ function viewGoals() {
   <div class="two"><label class="fld"><span>Risparmio (%)</span><input inputmode="decimal" data-set="budgetSavePct" value="${numIn(st.budgetSavePct)}"></label>
   <label class="fld"><span>Da spendere (${esc(st.base)})</span><input inputmode="decimal" data-set="monthlyBudget" placeholder="non impostato" value="${+st.monthlyBudget > 0 ? numIn(st.monthlyBudget) : ''}"></label></div>
   <div class="note" data-budget-note>${budgetNote()}</div>
-  <h4>Crescita del patrimonio</h4>
-  <div class="box"><div class="list-btn" style="gap:10px"><span class="grow"><b>Obiettivo annuo</b><div class="sm muted">Liquidità + investimenti + crediti</div></span><span class="stepper"><button data-a="nwg" data-d="-1" aria-label="Diminuisci">−</button><b>${st.nwGrowth}%</b><button data-a="nwg" data-d="1" aria-label="Aumenta">+</button></span></div></div>
+  <h4>Obiettivo di patrimonio ${nwGoal().y}</h4>
+  <div class="two"><label class="fld"><span>A fine anno (${esc(st.base)})</span><input inputmode="decimal" data-set="nwTarget" value="${nwGoal().target > 0 ? numIn(Math.round(nwGoal().target)) : ''}"></label>
+  <label class="fld"><span>Crescita (%)</span><input inputmode="decimal" data-set="nwGrowth" value="${numIn(nwGoal().pct != null ? round2(nwGoal().pct) : st.nwGrowth)}"></label></div>
+  <div class="note" data-nw-note data-base="${nwGoal().base}">${nwNote()}</div>
   <h4>Soglie di liquidità</h4>
   <label class="fld"><span>Attenzione: avviso giallo sotto (${esc(st.base)})</span><input inputmode="decimal" data-set="liqWarn" value="${numIn(st.liqWarn)}"></label>
   <label class="fld"><span>Critica: avviso rosso sotto (${esc(st.base)})</span><input inputmode="decimal" data-set="liqCrit" value="${numIn(st.liqCrit)}"></label>
@@ -1007,14 +1099,13 @@ function viewStats() {
     const t1 = addDays(today(), 1); const endT = range.end >= t1 ? undefined : range.end;
     const nowV = netWorth(endT), startV = netWorth(range.start), diff = nowV - startV;
     h += `<section class="card hero"><div class="muted sm">Patrimonio netto ${endT ? 'a fine periodo' : 'oggi'}</div><div class="big ${nowV < 0 ? 'neg' : ''}">${money(nowV)}</div><div class="sm"><span class="${diff < 0 ? 'neg' : diff > 0 ? 'pos' : 'muted'}">${money(diff, null, true)}</span> ${Math.abs(startV) > .005 ? deltaBadge(nowV, startV, true) : ''} <span class="muted">dall'inizio del periodo</span></div></section>`;
-    const g = (+S.settings.nwGrowth || 0) / 100, yearAgo = netWorth(addDays(today(), -365));
-    if (!endT && yearAgo > .005) { const yoy = (nowV - yearAgo) / yearAgo * 100; h += `<div class="note">In un anno: <b class="${yoy >= g * 100 ? 'pos' : 'neg'}">${yoy >= 0 ? '+' : ''}${yoy.toFixed(1).replace('.', ',')}%</b> · obiettivo +${S.settings.nwGrowth}% ${yoy >= g * 100 ? '✓ raggiunto' : `· mancano ${money(yearAgo * (1 + g) - nowV)}`}</div>`; }
+    const ng = nwGoal();
+    if (!endT && ng.ok) { const d = nowV - ng.expected; h += `<div class="note">Obiettivo fine ${ng.y}: <b>${money(ng.target)}</b> · tappa di ${MONTHS[today().getMonth()]} ${money(ng.tappa)} · <b class="${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? 'avanti' : 'indietro'} di ${money(Math.abs(d))}</b> rispetto al programma</div>`; }
     const series = netWorthSeries(range);
-    const target = startV > .005 && g > 0 ? buckets(range).map(b => ({label:b.label, value:startV * Math.pow(1 + g, (Math.min(b.end, t1) - range.start) / (365 * 864e5))})) : null;
-    h += card('Andamento', lineChart(series, 'var(--pri)', target) + (target ? `<div class="legend-x"><span><i style="background:var(--pri)"></i>Patrimonio</span><span><i style="background:var(--warn)"></i>Obiettivo +${S.settings.nwGrowth}% annuo</span></div>` : ''));
+    const target = ng.ok ? buckets(range).map(b => ({label:b.label, value:nwTargetAt(b.end)})) : null;
+    h += card('Andamento', lineChart(series, 'var(--pri)', target) + (target ? `<div class="legend-x"><span><i style="background:var(--pri)"></i>Patrimonio</span><span><i style="background:var(--warn)"></i>Percorso verso l'obiettivo di fine anno</span></div>` : ''));
     h += savingRateCard() + nwCompositionCard();
-    const liq = liquidity(), lv = liqLevel(liq), st = S.settings, mx = Math.max(st.liqWarn * 4, liq * 1.15, 1), ps = v => Math.max(0, Math.min(100, v / mx * 100)).toFixed(1);
-    h += card('Liquidità', `<div class="row-sb"><span style="font-size:28px;font-weight:700">${money(liq)}</span><span class="badge ${lv === 'ok' ? '' : 'warn'}" style="${lv === 'crit' ? 'background:var(--crit-soft);color:var(--neg)' : lv === 'ok' ? 'background:var(--inc-soft);color:var(--inc)' : ''}">${lv === 'ok' ? 'sopra le soglie' : lv === 'warn' ? 'attenzione' : 'critica'}</span></div><div class="liqbar" style="background:linear-gradient(90deg,var(--crit) 0 ${ps(st.liqCrit)}%,var(--warn) ${ps(st.liqCrit)}% ${ps(st.liqWarn)}%,var(--inc-soft) ${ps(st.liqWarn)}% 100%)"><i style="left:calc(${ps(liq)}% - 2px)"></i></div><div class="liqleg"><span style="left:0">0</span><span style="left:${ps(st.liqWarn)}%;transform:translateX(-50%)">${intFmt(st.liqWarn)} · ${intFmt(st.liqCrit)}</span><span style="right:0">${intFmt(mx)}</span></div>`, '<button class="link" data-a="more" data-v="goals">Soglie</button>');
+    h += liqCard();
     const parts = netWorthParts(endT);
     h += card('Composizione', `<table class="rep">${Object.entries(NW_GROUPS).filter(([k]) => Math.abs(parts[k]) > .005).map(([k, l]) => `<tr><td>${l}</td><td class="${parts[k] < 0 ? 'neg' : ''}">${money(parts[k])}</td></tr>`).join('') || '<tr><td class="muted">Nessun dato</td><td></td></tr>'}<tr class="tot"><td>Patrimonio netto</td><td>${money(nowV)}</td></tr></table>`);
     h += `<div class="note">Include tutti i conti, anche quelli esclusi dalle statistiche, più crediti e debiti verso altre persone. Per i conti investimento conta il saldo che registri: quando cambia il valore di mercato, aggiornalo da Altro → Conti → saldo attuale. Conviene escludere quel conto dalle statistiche, così le correzioni non finiscono tra entrate e spese.</div>`;
@@ -1033,12 +1124,14 @@ function viewStats() {
   return h;
 }
 function viewPlan() {
-  const tabs = {budgets:'Budget', goals:'Obiettivi', planned:'Programmati', debts:'Debiti'};
-  const extras = !!S.settings.showPlanExtras; if (!extras) UI.planTab = 'goals';
+  const tabs = {wealth:'Patrimonio', budgets:'Budget', planned:'Programmati', debts:'Debiti'};
+  const extras = !!S.settings.showPlanExtras; if (!extras || !tabs[UI.planTab]) UI.planTab = 'wealth';
   let h = !extras ? '' : `<div class="seg">${Object.entries(tabs).map(([k, l]) => `<button data-a="plan-tab" data-v="${k}" class="${UI.planTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (UI.planTab === 'budgets') {
     h += S.budgets.length ? `<div class="card">${S.budgets.map(b => budgetCard(b)).join('')}</div><div class="note">La linea verticale indica a che punto sei del periodo: se la barra la supera, stai spendendo più velocemente del previsto.</div>` : `<div class="empty"><div class="e-ic">📊</div>Imposta un tetto di spesa per settimana, mese o anno, su tutte le spese o solo su alcune categorie.</div>`;
     h += `<button class="btn pri block" data-a="budget-form">+ Nuovo budget</button>`;
+  } else if (UI.planTab === 'wealth') {
+    h += viewWealth();
   } else if (UI.planTab === 'goals') {
     h += S.goals.length ? `<div class="card" style="padding-top:4px">${S.goals.map(goalCard).join('')}</div>` : `<div class="empty"><div class="e-ic">🎯</div>Crea un obiettivo di risparmio (viaggio, moto nuova, fondo emergenze) e segna i versamenti.</div>`;
     h += `<button class="btn pri block" data-a="goal-form">+ Nuovo obiettivo</button>`;
@@ -1073,7 +1166,7 @@ function viewMore() {
   if (p === 'privacy') return `<div class="card"><p><b>Dove sono i tuoi dati?</b><br>Solo su questo iPhone, nel database interno dell'app (IndexedDB). Non esiste un server, un account o un collegamento a terzi: l'app non fa nessuna richiesta di rete dopo l'installazione.</p><p><b>Cosa succede se cancello l'app dalla Home?</b><br>iOS cancella anche i dati. Fai un backup periodico da Altro → Dati e backup e salvalo in File.</p><p><b>Il PIN cifra i dati?</b><br>Sì. Con il PIN attivo il database è cifrato con AES-256-GCM. La chiave è protetta dal PIN (PBKDF2, 310.000 iterazioni) e, se lo attivi, da Face ID tramite una passkey salvata nel portachiavi dell'iPhone. Se dimentichi il PIN e Face ID non funziona, i dati non sono recuperabili, tranne che da un backup.</p><p class="muted sm">Versione ${APP_VERSION}</p></div>`;
   const item = (a, icon, title, sub, v) => `<button class="list-btn" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="ic" style="background:var(--pri-soft)">${icon}</span><span class="grow"><b>${title}</b><div class="sm muted">${sub}</div></span><span class="chev">›</span></button>`;
   return `<div class="card" style="padding:2px 12px">${item('more', '🏦', 'Conti', `${S.accounts.length} conti`, 'accounts')}${item('more', '🗂️', 'Categorie', `${S.categories.filter(c => !c.parentId).length} principali, ${S.categories.filter(c => c.parentId).length} sottocategorie`, 'categories')}${item('more', '🏷️', 'Etichette', `${S.labels.length} etichette`, 'labels')}</div>
-  <div class="card" style="padding:2px 12px">${item('more', '🎯', 'Obiettivi e soglie', 'Budget mensile, crescita del patrimonio, liquidità', 'goals')}</div>
+  <div class="card" style="padding:2px 12px">${item('more', '🎯', 'Obiettivi e soglie', 'Budget mensile, obiettivo di patrimonio, liquidità', 'goals')}</div>
   <div class="card" style="padding:2px 12px">${item('more', '⚙️', 'Impostazioni', 'Valuta, cambi, tema, widget, PIN', 'settings')}${item('report-pdf', '📑', 'Estrai report', 'PDF da salvare o far analizzare')}${item('more', '💾', 'Dati e backup', 'Backup, CSV, importazione estratto conto', 'data')}${item('more', '🔒', 'Privacy', 'Come vengono conservati i dati', 'privacy')}</div>
   <p class="muted sm" style="text-align:center">${S.records.length} movimenti registrati · Tasca ${APP_VERSION}</p>`;
 }
@@ -1553,7 +1646,9 @@ function buildReportPdf(p, withList) {
     Object.entries(NW_GROUPS).filter(([k]) => Math.abs(parts[k]) > .005 || Math.abs(partsS[k]) > .005).map(([k, l]) => ({cells:[l, pm(partsS[k]), pm(parts[k]), {t:pm(parts[k] - partsS[k], true), c:parts[k] >= partsS[k] ? C.inc : C.exp}]})).concat([{tot:1, cells:['Patrimonio netto', pm(nwStart), pm(nwEnd), {t:pm(nwEnd - nwStart, true), c:nwEnd >= nwStart ? C.inc : C.exp}]}]));
   const yearAgo = netWorth(addDays(today(), -365)), liq = liquidity(), lv = liqLevel(liq);
   const nwp = [];
-  if (yearAgo > .005) { const yoy = (netWorth() - yearAgo) / yearAgo * 100; nwp.push(['Crescita del patrimonio negli ultimi 12 mesi', `${ppct(yoy, true)} (obiettivo +${st.nwGrowth}%)`, yoy >= st.nwGrowth ? C.inc : C.exp]); }
+  const ng = nwGoal();
+  if (ng.ok) { const d = netWorth() - ng.expected; nwp.push([`Obiettivo di patrimonio a fine ${ng.y}`, `${pm(ng.target)} (${ppct(ng.pct ?? 0, true)} dal 1° gennaio)`], ['Tappa mensile (crescita uguale ogni mese)', `${pm(ng.step)} al mese`], [`Tappa di ${MONTHS[today().getMonth()]}`, pm(ng.tappa)], ['Rispetto al programma di oggi', `${d >= 0 ? 'avanti' : 'indietro'} di ${pm(Math.abs(d))}`, d >= 0 ? C.inc : C.exp], ['Proiezione a fine anno (ritmo ultimi 3 mesi)', pm(nwProjection(ng.end)), nwProjection(ng.end) >= ng.target ? C.inc : C.exp]); }
+  if (yearAgo > .005) { const yoy = (netWorth() - yearAgo) / yearAgo * 100; nwp.push(['Crescita del patrimonio negli ultimi 12 mesi', ppct(yoy, true)]); }
   nwp.push(['Liquidità oggi (contanti, conti, prepagate, risparmio)', pm(liq), lv === 'ok' ? C.inc : lv === 'warn' ? C.warn : C.exp], ['Soglia di attenzione / soglia critica', `${pm(st.liqWarn)} / ${pm(st.liqCrit)}`], ['Stato liquidità', lv === 'ok' ? 'sopra le soglie' : lv === 'warn' ? 'sotto la soglia di attenzione' : 'sotto la soglia critica', lv === 'ok' ? C.inc : lv === 'warn' ? C.warn : C.exp]);
   kv(nwp);
   sub('Conti');
@@ -1762,6 +1857,8 @@ const A = {
   drill: el => { UI.drill = el.dataset.id || null; render(); window.scrollTo(0, 0); },
   'drill-recs': el => { const r = UI.periods.stats; UI.periods.records = {...r}; Object.assign(UI.rf, {type:UI.statsTab, cat:el.dataset.id, acc:UI.statsAcc, label:'', pay:'', q:''}); UI.tab = 'records'; render(); window.scrollTo(0, 0); },
   'plan-tab': el => { UI.planTab = el.dataset.v; render(); },
+  'nw-view': el => { UI.nwView = el.dataset.v; render(); },
+  'goal-open': el => { UI.goalOpen = UI.goalOpen === el.dataset.id ? null : el.dataset.id; render(); },
   'budget-form': () => budgetForm(), 'edit-budget': el => budgetForm(S.budgets.find(b => b.id === el.dataset.id)),
   'goal-form': () => goalForm(), 'edit-goal': el => goalForm(S.goals.find(g => g.id === el.dataset.id)), 'goal-add': el => goalAdd(S.goals.find(g => g.id === el.dataset.id)),
   'planned-form': () => plannedForm(), 'edit-planned': el => plannedForm(S.planned.find(p => p.id === el.dataset.id)),
@@ -1780,6 +1877,13 @@ const A = {
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; const f = A[el.dataset.a]; if (f) { e.preventDefault(); f(el, e); } });
 document.addEventListener('input', e => {
   const t = e.target, st = S && S.settings;
+  if (st && ['nwTarget', 'nwGrowth'].includes(t.dataset.set)) {
+    const n = $('[data-nw-note]'), base = +(n?.dataset.base || 0), v = parseNum(t.value); if (!(base > 0) || !(v >= 0)) return;
+    let T;
+    if (t.dataset.set === 'nwTarget') { T = v; $('[data-set=nwGrowth]').value = numIn(round2((v / base - 1) * 100)); }
+    else { T = round2(base * (1 + v / 100)); $('[data-set=nwTarget]').value = numIn(Math.round(T)); }
+    n.innerHTML = nwNote(T); return;
+  }
   if (st && ['salary', 'budgetSavePct', 'monthlyBudget'].includes(t.dataset.set)) {
     const get = k => parseNum(($(`[data-set=${k}]`) || {}).value), sal = get('salary');
     if (sal > 0) {
@@ -1796,6 +1900,12 @@ document.addEventListener('change', e => {
   if (t.dataset.ch === 'base') { const old = st.base, nb = t.value; const r = {}; const rb = old === nb ? 1 : (+st.rates[nb] || 1); CURRENCIES.forEach(c => { const v = c === old ? 1 : (+st.rates[c] || DEFAULT_RATES[c] || 1); if (c !== nb) r[c] = v / rb; }); st.rates = r; st.base = nb; for (const k in fmtCache) delete fmtCache[k]; return commit('Valuta principale aggiornata: controlla i tassi di cambio'); }
   if (t.dataset.set) {
     const k = t.dataset.set, raw = t.value.trim(), v = parseNum(raw);
+    if (k === 'nwTarget' || k === 'nwGrowth') {
+      const g = nwGoal();
+      if (k === 'nwTarget') { if (!(v > 0)) { toast('Valore non valido'); return render(); } st.nwTarget = round2(v); st.nwTargetYear = g.y; if (g.base > .005) st.nwGrowth = round2((v / g.base - 1) * 100); }
+      else { if (!(v > -100)) { toast('Valore non valido'); return render(); } st.nwGrowth = round2(v); st.nwTarget = null; st.nwTargetYear = null; }
+      return commit('Obiettivo salvato');
+    }
     if (k === 'monthlyBudget' && raw === '') { st.monthlyBudget = null; return commit('Budget rimosso'); }
     if (!(v >= 0)) { toast('Valore non valido'); return render(); }
     const next = {...st, [k]:round2(v)};

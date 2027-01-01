@@ -282,7 +282,7 @@ form[data-type=transfer] .not-transfer,form:not([data-type=transfer]) .only-tran
 <script>
 'use strict';
 /* ============ COSTANTI ============ */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.2';
 const CURRENCIES = ['EUR','USD','GBP','CHF','AUD','CAD','AED','SGD','JPY','KRW','NZD','SEK','NOK','DKK','PLN','CZK','HUF','RON','CNY','HKD','THB','INR','BRL','MXN','ZAR','TRY'];
 // Tassi indicativi (1 unità = X EUR). Aggiornali in Altro → Impostazioni.
 const DEFAULT_RATES = {USD:.86,GBP:1.15,CHF:1.07,AUD:.56,CAD:.62,AED:.23,SGD:.66,JPY:.0058,KRW:.00062,NZD:.51,SEK:.09,NOK:.085,DKK:.134,PLN:.235,CZK:.04,HUF:.0025,RON:.2,CNY:.12,HKD:.11,THB:.026,INR:.0099,BRL:.155,MXN:.046,ZAR:.049,TRY:.021};
@@ -1002,7 +1002,7 @@ function netWorthCard() {
   return `<button class="nw-stack" data-a="tab" data-v="plan" aria-label="Patrimonio netto, dettagli"><span class="top"><span class="row-sb"><span class="lbl" style="color:inherit;opacity:.85">Patrimonio netto</span>${pct != null ? `<span class="sm b ${pct >= 0 ? 'pos' : 'neg'}">${pct > 0 ? '+' : ''}${pct}% nel mese</span>` : ''}</span><span style="display:flex;flex-direction:column;gap:6px"><span class="nw-val">${money(now)}</span><span class="sm liq-${lv}">Liquidità ${money(liq)}</span></span>${nwHomeGoal(now)}</span></button>`;
 }
 function viewHome() {
-  let h = liqAlert() + netWorthCard() + safeToSpend();
+  let h = liqAlert() + netWorthCard();
   h += `<div class="acc-strip">${activeAccounts().map(a => `<button class="acc-card" data-a="acc-records" data-id="${a.id}" style="--c:${a.color}"><span class="acc-ic">${ACC_TYPES[a.type]?.i || '👛'}</span><span class="acc-name">${esc(a.name)}</span><b class="${accountBalance(a) < 0 ? 'neg' : ''}">${money(accountBalance(a), a.currency)}</b></button>`).join('')}<button class="acc-card add" data-a="account-form">＋<span class="acc-name">Nuovo conto</span></button></div>`;
   const due = duePlanned(); if (due.length) h += card('Da confermare', due.map(p => plannedRow(p, true)).join(''));
   for (const w of S.settings.widgets) if (w.on && WIDGETS[w.id]) h += WIDGETS[w.id]();
